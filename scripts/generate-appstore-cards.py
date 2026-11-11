@@ -443,9 +443,9 @@ def card_private():
 
 
 def main():
-    builders = [("break-the-spell", card_hero), ("street-smart-wisdom", card_words),
-                ("hold-to-skip", card_skip), ("living-shaders", card_rhythm),
-                ("make-it-yours", card_settings), ("menu-bar", card_menubar),
+    builders = [("break-the-spell", card_hero), ("menu-bar", card_menubar),
+                ("make-it-yours", card_settings), ("street-smart-wisdom", card_words),
+                ("living-shaders", card_rhythm), ("hold-to-skip", card_skip),
                 ("no-subscriptions", card_private)]
     cards = [(slug, c) for slug, build in builders if (c := build()) is not None]
 
