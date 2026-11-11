@@ -32,7 +32,7 @@ Settings stay in standard macOS `UserDefaults` inside the app container and neve
 - Timing preferences (`breakIntervalMin`, `breakDurationSec`, `lockMode`, `deferDuringFullscreen`)
 - Visual, audio, and message preferences (`visualTheme`, `showBreakMessage`, `musicEnabled`, `soundEffectsEnabled`)
 - Session continuity keys (`hasLaunchedBefore`, `timerWasRunning`, `lastBreakTimestamp`)
-- Recently displayed break lines (`recentBreakMessages`, `recentNoticingMessages`) so lines do not repeat immediately
+- Recently displayed break lines (`recentBreakMessages`) so lines do not repeat immediately
 
 ## System Permissions
 

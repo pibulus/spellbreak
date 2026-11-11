@@ -71,7 +71,7 @@ must match `Store.swift` exactly.
 | Display name (30) | 7-Day Trial | Unlock Spellbreak |
 | Description (45) | Try scheduled breaks free for 7 days. | Scheduled breaks for good. One purchase. |
 | Family Sharing | Off | On (can't be turned off later) |
-| Review screenshot | Settings, bottom row, before the trial: "Try Free for 7 Days" | Settings during the trial: "Unlock · A$14.99" |
+| Review screenshot | `screenshots/iap-review/iap-01-trial-7day.png` (Settings before trial: "Try Free for 7 Days") | `screenshots/iap-review/iap-02-unlock.png` (Settings during trial: "Unlock · A$14.99") |
 | Review notes | Free time-based trial per guideline 3.1.1. Its purchase date starts the 7-day clock. | One-time unlock of scheduled breaks once the trial ends. |
 
 The trial *must* be named "7-Day Trial". That's Apple's convention for trials
@@ -160,14 +160,15 @@ adding real captures.
 2. **02-street-smart-wisdom** — Short generated phrases; messages are optional.
 3. **03-hold-to-skip** — Hold briefly to skip, or enable Lock mode to hide skip controls.
 4. **04-living-shaders** — Breaks from 10 seconds to 3 minutes, every 15 minutes to 3 hours.
-5. **05-no-subscriptions** — Local preferences; no account, tracking, ads, or subscription.
+5. **05-make-it-yours** — Settings window (`Time` tab): cadence sliders, Lock mode, Pause while busy, and Autostart.
+6. **06-menu-bar** — Menu bar popover (`Break Now`, `Pause`, `Settings…`) alongside the 15-second heads-up countdown pill.
+7. **07-no-subscriptions** — Local preferences; no account, tracking, ads, or subscription.
 
 ## URLs
 
-- Support URL: https://spellbreak.app — must be live, with a way to contact you
-- Marketing URL: https://spellbreak.app
-- Privacy Policy URL: https://spellbreak.app/privacy — must be live at review
-  time; publish [`PRIVACY.md`](PRIVACY.md) there
+- Support URL: https://spellbreak.app/support — live dedicated support page with zero external checkout CTAs
+- Marketing URL: *(leave blank in App Store Connect — avoids Guideline 3.1.1 cross-link to direct Square checkout on `spellbreak.app`)*
+- Privacy Policy URL: https://spellbreak.app/privacy — live (`HTTP 200`), zero external checkout CTAs
 
 ---
 
