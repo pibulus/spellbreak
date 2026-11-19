@@ -123,6 +123,7 @@ class AppState: ObservableObject {
     private var activeOverlayTheme: String = "aurora"
     private var preferencesWindowController: PreferencesWindowController?
     private var preferencesSelectedTab: Int = 0
+    private var preferencesUsingScrollView = false
     private var overlayCancellable: AnyCancellable?
     private var preferencesCancellable: AnyCancellable?
     private var preferencesResizeCancellable: AnyCancellable?
@@ -135,6 +136,7 @@ class AppState: ObservableObject {
     private var willSleepObserver: NSObjectProtocol?
     private var screenChangeObserver: NSObjectProtocol?
     private var unlockObserver: NSObjectProtocol?
+    private var defaultsObserver: NSObjectProtocol?
     private var currentBreakCountsTowardStats = true
     private var currentBreakResetTimerAnchor = true
     private let breakWarningLeadTime: TimeInterval = 15
@@ -145,13 +147,7 @@ class AppState: ObservableObject {
     private var lastBreakCompletedTime: Date?
 
     // MARK: - Persisted Properties
-    @AppStorage("breakIntervalMin") private var breakIntervalMinutes: Double = 20.0 {
-        didSet {
-            if timerRunning {
-                restartTimer()
-            }
-        }
-    }
+    @AppStorage("breakIntervalMin") private var breakIntervalMinutes: Double = 20.0
     @AppStorage("timerWasRunning") var timerWasRunning: Bool = false
     @AppStorage("lastBreakTimestamp") private var lastBreakTimestamp: Double = 0
     @AppStorage("deferDuringFullscreen") private var deferDuringFullscreen: Bool = true
@@ -162,6 +158,7 @@ class AppState: ObservableObject {
     private var lastAwayPollUptime: TimeInterval = 0
     private var userIsAway = false
     private var typingHoldStartedAt: Date?
+    private var appliedBreakInterval: TimeInterval = 0
 
     // MARK: - Computed Properties
     private var breakInterval: TimeInterval {
@@ -180,14 +177,17 @@ class AppState: ObservableObject {
 
         setupCombineObservers()
         bindStoreAccess()
+        appliedBreakInterval = breakInterval
         restoreTimerState()
 
+        #if DEBUG
         // Debug hook: SPELLBREAK_FIRE_NOW=1 fires a test break 3s after launch
         if ProcessInfo.processInfo.environment["SPELLBREAK_FIRE_NOW"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
                 self?.triggerBreak(countsTowardStats: false, resetsTimerAnchor: false)
             }
         }
+        #endif
 
         testBreakObserver = NotificationCenter.default.addObserver(
             forName: Self.showTestBreakNotification,
@@ -237,6 +237,14 @@ class AppState: ObservableObject {
             guard let self = self, !self.timerRunning else { return }
             self.resumeTimer()
         }
+
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: UserDefaults.standard,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleBreakIntervalDidChangeIfNeeded()
+        }
     }
 
     deinit {
@@ -258,6 +266,9 @@ class AppState: ObservableObject {
             NotificationCenter.default.removeObserver(observer)
         }
         if let observer = unlockObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        if let observer = defaultsObserver {
             NotificationCenter.default.removeObserver(observer)
         }
         if let monitor = overlayKeyMonitor {
@@ -290,6 +301,7 @@ class AppState: ObservableObject {
             return
         }
         stopTimer()
+        appliedBreakInterval = breakInterval
         timerRunning = true
         lastBreakTime = Date()
         timeRemaining = breakInterval
@@ -416,6 +428,18 @@ class AppState: ObservableObject {
     private func restartTimer() {
         stopTimer()
         startTimer()
+    }
+
+    private func handleBreakIntervalDidChangeIfNeeded() {
+        let nextInterval = breakInterval
+        guard abs(nextInterval - appliedBreakInterval) > 0.5 else { return }
+        appliedBreakInterval = nextInterval
+        if timerRunning {
+            restartTimer()
+        } else if timerPaused {
+            pausedRemaining = min(pausedRemaining, nextInterval)
+            timeRemaining = pausedRemaining
+        }
     }
 
     private func scheduleRepeatingBreakTimer() {
@@ -632,8 +656,10 @@ class AppState: ObservableObject {
         fittingHeight: CGFloat,
         availableHeight: CGFloat
     ) {
+        let needsScroll = fittingHeight > availableHeight
+        preferencesUsingScrollView = needsScroll
         let contentHeight = min(fittingHeight, availableHeight)
-        if fittingHeight > availableHeight {
+        if needsScroll {
             window.contentView = NSHostingView(
                 rootView: ScrollView { rootView }
                     .frame(width: 560, height: contentHeight)
@@ -656,6 +682,15 @@ class AppState: ObservableObject {
         let screen = window.screen ?? NSScreen.main
         let availableHeight = max(480, (screen?.visibleFrame.height ?? .greatestFiniteMagnitude) - titleBarHeight)
         let fittingHeight = NSHostingView(rootView: probe).fittingSize.height
+        let needsScroll = fittingHeight > availableHeight
+        if needsScroll != preferencesUsingScrollView {
+            applyPreferencesContentView(
+                to: window,
+                rootView: probe,
+                fittingHeight: fittingHeight,
+                availableHeight: availableHeight
+            )
+        }
         let targetContentHeight = min(fittingHeight, availableHeight)
         let currentContentHeight = window.contentLayoutRect.height
 
@@ -730,12 +765,15 @@ class AppState: ObservableObject {
         overlayKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
             guard let self, self.showingOverlay else { return event }
 
-            // Allow standard Command shortcuts (e.g. Command-Q) through untouched
-            if event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command) {
+            // Allow standard Command, Control, and Option shortcuts (Command-Q, VoiceOver chords, etc.) through untouched
+            let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if !modifiers.intersection([.command, .control, .option]).isEmpty {
                 return event
             }
 
             switch event.keyCode {
+            case 48: // Tab — allow Full Keyboard Access focus traversal between overlay controls
+                return event
             case 53: // Escape — gentle pulse, never system beep
                 if event.type == .keyDown && !event.isARepeat {
                     NotificationCenter.default.post(name: OverlayWindow.escapePressed, object: nil)

@@ -30,6 +30,7 @@ struct OverlayWindow: View {
     @State private var closeWorkItem: DispatchWorkItem?
     @State private var skipRingWorkItem: DispatchWorkItem?
     @State private var escapePulseResetWorkItem: DispatchWorkItem?
+    @State private var voiceOverAnnouncementWorkItem: DispatchWorkItem?
     @State private var isHoldingToSkip = false
     @State private var holdProgress: Double = 0
     @State private var holdTimer: Timer?
@@ -45,7 +46,6 @@ struct OverlayWindow: View {
     @State private var isHoveringMute = false
     @AppStorage("breakDurationSec") private var breakDuration: Double = 20
     @AppStorage("musicEnabled") private var musicEnabled: Bool = false
-    @AppStorage("visualTheme") private var visualTheme: String = "aurora"
     @AppStorage("showBreakMessage") private var showBreakMessage: Bool = true
     /// The palette THIS break is wearing. Rolled once per break by AppState and
     /// handed in at init so every display's mirror wears the exact same one.
@@ -64,9 +64,6 @@ struct OverlayWindow: View {
     private var actualBreakDuration: TimeInterval {
         SpellbreakLimits.clampDuration(breakDuration)
     }
-
-    /// Every named preset palette. "random" rolls a harmonious 4-stop descriptor per break.
-    static let concreteThemes = ["aurora", "ember", "violet"]
 
     static func rollTheme(_ stored: String) -> String {
         guard stored == "random" else { return stored }
@@ -291,12 +288,16 @@ struct OverlayWindow: View {
     // MARK: - Lifecycle & Actions
 
     private func startBreakPresentation() {
-        let context = appState.getBreakContext()
-        breakMessage = SpellTextGenerator.generateMessage(
-            breakCount: context.breakCount,
-            skippedCount: context.skippedCount,
-            lastBreakInterval: context.lastBreakInterval
-        )
+        if showBreakMessage {
+            let context = appState.getBreakContext()
+            breakMessage = SpellTextGenerator.generateMessage(
+                breakCount: context.breakCount,
+                skippedCount: context.skippedCount,
+                lastBreakInterval: context.lastBreakInterval
+            )
+        } else {
+            breakMessage = ""
+        }
 
         soundManager.playBreakStartChime()
         installNotificationObservers()
@@ -408,7 +409,8 @@ struct OverlayWindow: View {
         let durationSpeech = actualBreakDuration.spokenDuration
         let messagePart = showBreakMessage && !breakMessage.isEmpty ? "\(breakMessage). " : ""
         let announcement = "Spellbreak pause, \(durationSpeech). \(messagePart)"
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+        voiceOverAnnouncementWorkItem?.cancel()
+        let work = DispatchWorkItem {
             NSAccessibility.post(
                 element: NSApp as Any,
                 notification: .announcementRequested,
@@ -418,6 +420,8 @@ struct OverlayWindow: View {
                 ]
             )
         }
+        voiceOverAnnouncementWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
     }
 
     private func formatTimeShort(_ seconds: Int) -> String {
@@ -515,6 +519,8 @@ struct OverlayWindow: View {
         dismissWorkItem?.cancel()
         skipRingWorkItem?.cancel()
         escapePulseResetWorkItem?.cancel()
+        voiceOverAnnouncementWorkItem?.cancel()
+        voiceOverAnnouncementWorkItem = nil
         escapePulse = 0
 
         if skipped {
@@ -559,6 +565,7 @@ struct OverlayWindow: View {
         closeWorkItem?.cancel()
         skipRingWorkItem?.cancel()
         escapePulseResetWorkItem?.cancel()
+        voiceOverAnnouncementWorkItem?.cancel()
         isHoldingToSkip = false
         showSkipRing = false
         escapePulse = 0
@@ -567,6 +574,7 @@ struct OverlayWindow: View {
         closeWorkItem = nil
         skipRingWorkItem = nil
         escapePulseResetWorkItem = nil
+        voiceOverAnnouncementWorkItem = nil
     }
 
     private func startHoldTimer() {

@@ -121,29 +121,33 @@ final class Store: ObservableObject {
     @MainActor
     func restore() async {
         guard !isWorking else { return }
-        let wasAllowed = allowsScheduledBreaks
         isWorking = true
         defer { isWorking = false }
         problem = nil
 
+        var syncError: String?
+        var userCancelled = false
         do {
             try await AppStore.sync()
         } catch StoreKitError.userCancelled {
-            // Sign-in sheet closed; nothing to report
+            userCancelled = true
         } catch {
-            problem = "App Store connection unavailable. Restore can resume later."
+            syncError = "App Store connection unavailable. Restore can resume later."
         }
         await refresh()
-        if trialProduct == nil || unlockProduct == nil {
+        if syncError == nil && (trialProduct == nil || unlockProduct == nil) {
             await loadProducts()
         }
-        announceUnlockIfNew(wasAllowed: wasAllowed)
+        if let syncError {
+            problem = syncError
+        } else if !userCancelled && !allowsScheduledBreaks && problem == nil {
+            problem = "No previous purchase found for this Apple Account."
+        }
     }
 
     @MainActor
     private func purchase(_ product: Product) async {
         guard !isWorking else { return }
-        let wasAllowed = allowsScheduledBreaks
         isWorking = true
         defer { isWorking = false }
         problem = nil
@@ -155,7 +159,6 @@ final class Store: ObservableObject {
                 case .verified(let transaction):
                     await transaction.finish()
                     await refresh()
-                    announceUnlockIfNew(wasAllowed: wasAllowed)
                 case .unverified:
                     problem = "Purchase verification could not complete."
                 }
@@ -169,13 +172,6 @@ final class Store: ObservableObject {
         } catch {
             problem = "Purchase unavailable right now."
         }
-    }
-
-    /// Starting the trial or unlocking should start breaks too — AppState listens
-    @MainActor
-    private func announceUnlockIfNew(wasAllowed: Bool) {
-        guard !wasAllowed, allowsScheduledBreaks else { return }
-        NotificationCenter.default.post(name: Store.didUnlockScheduledBreaks, object: nil)
     }
 
     // MARK: - StoreKit
@@ -207,8 +203,12 @@ final class Store: ObservableObject {
             resolved = .notStarted
         }
         await MainActor.run {
+            let previousAccess = self.currentAccess
             self.access = resolved
             self.scheduleTrialExpiryIfNeeded(for: resolved)
+            if (previousAccess == .notStarted || previousAccess == .trialEnded) && self.allowsScheduledBreaks {
+                NotificationCenter.default.post(name: Store.didUnlockScheduledBreaks, object: nil)
+            }
         }
     }
 
@@ -227,30 +227,23 @@ final class Store: ObservableObject {
         }
     }
 
+    @MainActor
     func loadProducts() async {
-        let shouldStart = await MainActor.run { () -> Bool in
-            guard !self.isLoadingProducts else { return false }
-            self.isLoadingProducts = true
-            return true
-        }
-        guard shouldStart else { return }
-        defer {
-            Task { @MainActor [weak self] in
-                self?.isLoadingProducts = false
-            }
-        }
+        guard !isLoadingProducts else { return }
+        isLoadingProducts = true
+        defer { isLoadingProducts = false }
 
         do {
             let products = try await Product.products(for: [Store.trialProductID, Store.unlockProductID])
-            await MainActor.run {
-                self.trialProduct = products.first { $0.id == Store.trialProductID }
-                self.unlockProduct = products.first { $0.id == Store.unlockProductID }
-                self.problem = products.isEmpty ? "App Store did not respond. Purchases are unavailable right now." : nil
+            trialProduct = products.first { $0.id == Store.trialProductID }
+            unlockProduct = products.first { $0.id == Store.unlockProductID }
+            if trialProduct == nil || unlockProduct == nil {
+                problem = "App Store did not return all purchase options. Try again shortly."
+            } else {
+                problem = nil
             }
         } catch {
-            await MainActor.run {
-                self.problem = "App Store connection unavailable. Purchases can resume later."
-            }
+            problem = "App Store connection unavailable. Purchases can resume later."
         }
     }
 }

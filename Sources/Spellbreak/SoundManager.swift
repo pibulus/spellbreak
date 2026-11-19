@@ -17,8 +17,6 @@ class SoundManager: NSObject, ObservableObject, NSSoundDelegate {
     // MARK: - Published Properties
     @Published var isPlaying = false
     @Published var lastError: Error?
-    /// Fired when headphones disconnect during ambient playback so UI state stays synced.
-    var onOutputDisconnectedToSpeaker: (() -> Void)?
 
     // MARK: - Private Properties
     private var audioPlayer: AVAudioPlayer?
@@ -115,7 +113,7 @@ class SoundManager: NSObject, ObservableObject, NSSoundDelegate {
             mElement: kAudioObjectPropertyElementMain
         )
         if AudioObjectGetPropertyData(deviceID, &nameAddr, 0, nil, &nameSize, &nameRef) == noErr,
-           let cfName = nameRef?.takeUnretainedValue() as String? {
+           let cfName = nameRef?.takeRetainedValue() as String? {
             let lower = cfName.lowercased()
             if lower.contains("headphone") {
                 return false
@@ -137,7 +135,6 @@ class SoundManager: NSObject, ObservableObject, NSSoundDelegate {
             // built-in speakers. Silence ambient immediately rather than spilling out loud.
             if self.isPlaying && !Self.isBuiltInSpeaker(previousDevice) && Self.isBuiltInSpeaker(newDevice) {
                 self.stopAmbientImmediately()
-                self.onOutputDisconnectedToSpeaker?()
             } else if self.isPlaying, let player = self.audioPlayer, !player.isPlaying {
                 // Recover cleanly if a Bluetooth/USB route switch stalled AVAudioPlayer
                 self.loadAmbientSound()

@@ -199,7 +199,7 @@ struct OverlayRenderer: View {
     let height: CGFloat
 
     var body: some View {
-        let scale = width / 2880.0
+        let scale = width / 1440.0
 
         return ZStack {
             Color(red: 0.05, green: 0.03, blue: 0.08)
@@ -230,21 +230,34 @@ struct OverlayRenderer: View {
                 .shadow(color: themeGlowColor.opacity(0.38), radius: 34 * scale)
                 .shadow(color: spellInk.opacity(0.3), radius: 6 * scale, x: 0, y: 3 * scale)
 
-            // Bottom controls
+            // Bottom controls (matches OverlayWindow's 64pt horizon centerline at 58pt bottom + 32pt)
             VStack {
                 Spacer()
-                HStack {
-                    Image(systemName: "speaker.wave.1.fill")
-                        .font(.system(size: 16 * scale))
-                        .foregroundColor(spellCream.opacity(0.3))
-                        .padding(.leading, 32 * scale)
+                HStack(alignment: .center) {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .font(.system(size: 16 * scale, weight: .medium))
+                        .foregroundStyle(spellCream.opacity(0.60))
+                        .frame(width: 44 * scale, height: 44 * scale)
+                        .background(
+                            Circle()
+                                .fill(spellInk.opacity(0.24))
+                        )
                     Spacer()
                     Text(countdown)
-                        .font(.system(size: 18 * scale, weight: .medium, design: .rounded))
-                        .foregroundColor(spellCream.opacity(0.35))
-                        .padding(.trailing, 32 * scale)
+                        .font(.system(size: 24 * scale, weight: .medium, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(spellCream.opacity(0.68))
+                        .shadow(color: spellInk.opacity(0.45), radius: 4 * scale, x: 0, y: 1 * scale)
+                        .padding(.horizontal, 12 * scale)
+                        .padding(.vertical, 6 * scale)
+                        .background(
+                            Capsule()
+                                .fill(spellInk.opacity(0.20))
+                        )
                 }
-                .padding(.bottom, 28 * scale)
+                .frame(height: 64 * scale)
+                .padding(.horizontal, 48 * scale)
+                .padding(.bottom, 58 * scale)
             }
         }
         .frame(width: width, height: height)

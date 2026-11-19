@@ -46,6 +46,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         rewireSettingsMenuItems()
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if appState?.showingOverlay != true {
+            appState?.showPreferences()
+        }
+        return true
+    }
+
     private func installMainMenu() {
         let mainMenu = NSMenu()
 

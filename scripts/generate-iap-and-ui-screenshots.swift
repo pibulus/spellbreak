@@ -43,16 +43,16 @@ struct PreferencesSnapshotView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Transparent titlebar with Graphite traffic lights ([.titled, .closable])
+            // Transparent titlebar with macOS traffic lights ([.titled, .closable])
             HStack(spacing: 8) {
                 Circle()
-                    .fill(spellCream.opacity(0.28))
+                    .fill(Color(red: 1.0, green: 0.37, blue: 0.34))
                     .frame(width: 12, height: 12)
                 Circle()
-                    .fill(spellCream.opacity(0.11))
+                    .fill(spellCream.opacity(0.14))
                     .frame(width: 12, height: 12)
                 Circle()
-                    .fill(spellCream.opacity(0.11))
+                    .fill(spellCream.opacity(0.14))
                     .frame(width: 12, height: 12)
                 Spacer()
             }
@@ -420,22 +420,22 @@ struct IAPReviewSceneView: View {
                 HStack(spacing: 16) {
                     Image(systemName: "apple.logo")
                         .font(.system(size: 13, weight: .semibold))
-                    Text("Spellbreak")
+                    Text("Finder")
                         .font(.system(size: 13, weight: .bold))
-                    Text("Window")
+                    Text("File")
+                        .font(.system(size: 13, weight: .regular))
+                        .opacity(0.82)
+                    Text("Edit")
+                        .font(.system(size: 13, weight: .regular))
+                        .opacity(0.82)
+                    Text("View")
                         .font(.system(size: 13, weight: .regular))
                         .opacity(0.82)
                     Spacer()
                     HStack(spacing: 14) {
-                        Image(systemName: "moon.stars.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [spellPink, spellPeach],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
+                        Image(systemName: "moon.stars")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(spellCream.opacity(0.90))
                         Image(systemName: "wifi")
                             .font(.system(size: 12.5, weight: .medium))
                             .opacity(0.85)
@@ -512,17 +512,11 @@ struct MenuBarRawCaptureView: View {
                     Spacer()
 
                     HStack(spacing: 14) {
-                        // Active highlighted Spellbreak status item
+                        // Active highlighted Spellbreak status item (template monochrome icon)
                         HStack(spacing: 5) {
-                            Image(systemName: "moon.stars.fill")
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(
-                                    LinearGradient(
-                                        colors: [spellPink, spellCoral],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
+                            Image(systemName: "moon.stars")
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(spellCream)
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)

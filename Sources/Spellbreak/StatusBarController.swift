@@ -57,7 +57,7 @@ class StatusBarController: NSObject {
         popover.contentSize = NSSize(width: 208, height: NSSize.zero.height)
 
         appState.$timerRunning
-            .Merge(with: appState.$timerPaused)
+            .merge(with: appState.$timerPaused)
             .sink { [weak self] _ in
                 self?.updateIcon(force: true)
             }
@@ -223,11 +223,5 @@ class StatusBarController: NSObject {
         } else {
             return "Timer off"
         }
-    }
-}
-
-private extension Publisher where Failure == Never {
-    func Merge<P: Publisher>(with other: P) -> Publishers.Merge<Self, P> where P.Output == Output, P.Failure == Never {
-        Publishers.Merge(self, other)
     }
 }

@@ -38,7 +38,7 @@ links are compiled out of `-DAPP_STORE` builds.
   and `build/Spellbreak.app` (19/19 gates).
 - `./build-mas.sh` + `./mas-check.sh`: builds `build-mas/Spellbreak.app` and
   `dist/Spellbreak-v1.2.2-mas.pkg` without overwriting `build/Spellbreak.app`.
-The live GitHub release remains `v1.2.1` until a new public release is cut; the
+The live GitHub release is `v1.2.2` (direct DMG + stable `Spellbreak.dmg`); the
 App Store Connect app record + TestFlight walk (§3–§9) remain the portal steps
 when submitting.
 
@@ -80,7 +80,7 @@ not rejection; it is the portal, which is why this lane is parked.
 >
 > **A$14.99, not A$12.99.** US$9.99 is about A$15.30 at current rates; A$14.99 is
 > near parity after GST rather than an 18% discount. Apple's cut is 15% under the
-> Small Business Program, so a Store sale nets about A$11 against A$28 direct —
+> Small Business Program, so a Store sale nets about A$11 against ~A$18 direct —
 > which is exactly why the direct lane stays where it is.
 
 **App Store model: free download, 7-day trial, one-time unlock: US$9.99 · A$14.99.**
@@ -252,18 +252,10 @@ after it is scriptable again.
 **Apps → + → New App:**
 
 - Platform: **macOS**
-- Name: `Spellbreak`
+- Name: `Spellbreak` (see [`APP_STORE.md`](APP_STORE.md#app-name) if taken)
 - Primary language: English (Australia)
 - Bundle ID: `com.pabloalvarado.spellbreak` (registered — the provisioning
   script created it)
-- SKU: `spellbreak-mac`
-- User access: Full
-
-**Apps → + → New App**
-- Platform: **macOS**
-- Name: see [`APP_STORE.md`](APP_STORE.md#app-name)
-- Primary language: English (Australia) or English (U.S.)
-- Bundle ID: `com.pabloalvarado.spellbreak`
 - SKU: `spellbreak-mac` (yours only; never shown)
 - User access: Full
 
@@ -297,7 +289,7 @@ Each upload needs a new build number. `build-app.sh` stamps one from the clock
 
 ## 6. Screenshots ☐
 
-`screenshots/appstore/*-2880x1800.png` are upload-ready: five cards, in
+`screenshots/appstore/*-2880x1800.png` are upload-ready: seven cards, in
 order. Every card shows the app, and none carries a price (guideline 2.3.7).
 
 **Stronger: add real captures.** The overlay images inside the cards come from
@@ -323,6 +315,11 @@ Break, then trim to 15–30 seconds. The format is landscape 1920×1080 (crop th
 16:10 recording), .mov or .mp4, H.264, 30 fps; up to three per app. It must be
 footage of the app itself, not the re-drawn overlays. Upload it alongside the
 screenshots on the version page.
+
+> **Important (Guideline 2.3.3 / 2.3.4):** `screenshots/app-preview/Spellbreak-AppPreview-1920x1080.mov`
+> is a synthetic SwiftUI render (not screen-captured app footage). Do **not**
+> upload that `.mov` to App Store Connect unless you replace it with a genuine
+> QuickTime screen recording of the running app.
 
 ## 7. Version page ☐
 

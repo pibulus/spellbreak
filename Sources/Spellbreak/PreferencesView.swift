@@ -73,6 +73,7 @@ struct PreferencesView: View {
     @State private var launchAtLogin: Bool = false
     @State private var launchAtLoginStatus: SMAppService.Status = SMAppService.mainApp.status
     @State private var launchAtLoginError: String?
+    @FocusState private var restoreFocused: Bool
     @EnvironmentObject var soundManager: SoundManager
     @EnvironmentObject var store: Store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -398,7 +399,8 @@ struct PreferencesView: View {
     }
 
     private var unlockCaption: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        let isRestoreHovered = hoveredElement == "restore-purchase"
+        return HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(unlockCaptionText)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(.spellCream.opacity(0.68))
@@ -409,7 +411,21 @@ struct PreferencesView: View {
             }
             .buttonStyle(.plain)
             .font(.system(size: 12, weight: .semibold))
-            .foregroundColor(.spellCoral)
+            .underline(isRestoreHovered || restoreFocused)
+            .foregroundColor(isRestoreHovered || restoreFocused ? .spellCream : .spellCoral)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isRestoreHovered ? Color.spellCream.opacity(0.08) : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(Color.spellCoral.opacity(restoreFocused ? 0.85 : 0), lineWidth: 1.5)
+            )
+            .focused($restoreFocused)
+            .onHover { setHover("restore-purchase", $0) }
+            .accessibilityHint("Restores a previous Spellbreak unlock from the App Store")
             .disabled(store.isWorking)
         }
         .padding(.horizontal, 4)

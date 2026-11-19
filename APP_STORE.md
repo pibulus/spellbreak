@@ -24,7 +24,7 @@ A menu bar break timer for macOS. Set a rhythm, choose a short pause, and let an
 
 Spellbreak is a break timer for the Mac menu bar. Choose how often breaks arrive and how long they last. When one begins, a full screen color field fills every display for a short pause.
 
-Choose a look: Aurora shifts with the time of day, Ember stays warm, Violet stays cool, and Surprise rolls a fresh harmonious palette for each break. Turn the optional message on or off, and adjust the sound to suit the room.
+Choose a look: Aurora shifts with the time of day, Ember stays warm, Violet stays cool, and Surprise rolls a fresh harmonious palette for each break. Turn the optional message on or off, and turn chimes or ambient sound on or off.
 
 A floating 15-second heads-up appears before each break. Start Spellbreak at login, or let it defer breaks while a full screen app is open, microphone input is active, or typing is underway. Time away from the Mac counts as a break. Lock mode hides the hold to skip control.
 
@@ -34,12 +34,9 @@ Settings stay on the Mac. Spellbreak has no accounts, ads, or analytics, and mak
 
 ## Keywords
 
-break timer,screen break,rest,posture,stretch,pomodoro,reminder,focus,aurora,wellness
+eyes,eye strain,rest,posture,stretch,pause,reminder,focus,menu bar,aurora,20-20-20,mindful
 
-(87 of 100.) Two notes, your call: "screen" and "break" are already indexed
-from the subtitle, so those slots could carry new words; and the longest break
-is 3 minutes, so someone searching "pomodoro" (25/5) won't find what they
-expect.
+(90 of 100. Drops `screen`, `break`, and `timer` because the app name and subtitle already index them, and omits `pomodoro` because the maximum break length is 3 minutes.)
 
 ## Category
 Primary: Productivity
@@ -142,10 +139,14 @@ Sign-in required: **No**. Contact: your name, phone, email.
 > one with the pointer and the others dim to match.
 >
 > Spellbreak is free to download with a 7-day trial, then a one-time unlock
-> (both are in-app purchases). Until the trial starts, Test Break and Break Now
-> work but scheduled breaks don't: start it with "Try Free for 7 Days" at the
-> bottom of Settings. When the trial ends, scheduled breaks stop until unlocked;
-> "Restore Purchase" sits beside the price.
+> (two Non-Consumable in-app purchases per Guideline 3.1.1: `7-Day Trial`
+> [`com.pabloalvarado.spellbreak.trial`, Price Tier 0] and `Unlock Spellbreak`
+> [`com.pabloalvarado.spellbreak.unlock`]). Until the trial starts, Test Break
+> and Break Now work at all times, while scheduled breaks require an active trial
+> or unlock: start the free week with "Try Free for 7 Days" at the bottom of
+> Settings. When the trial ends, scheduled breaks pause until unlocked (Test
+> Break and Break Now remain available); "Restore Purchase" beside the unlock
+> button syncs with the App Store and reports current purchase status.
 >
 > Spellbreak requests no system permissions (the 15-second heads-up is an in-app
 > floating pill, not a system notification). No account or sign-in.

@@ -1,6 +1,6 @@
 # Privacy Policy for Spellbreak
 
-*Last updated: November 5, 2026*
+*Last updated: November 19, 2026*
 
 ## Data Collection
 
@@ -41,7 +41,7 @@ Spellbreak requires no macOS privacy permissions. **Launch at Login** uses `SMAp
 ## Purchases
 
 - **Mac App Store build**: the 7-day trial and one-time unlock are non-consumable In-App Purchases processed by Apple via StoreKit. Spellbreak reads local entitlement state only and never sees payment details or Apple Account credentials.
-- **Direct notarized build**: runs unlocked with no license server, receipt check, or payment record on the Mac.
+- **Standalone direct build**: runs unlocked outside the App Store with no license server, receipt check, or payment record on the Mac.
 
 ## Website
 

@@ -305,8 +305,8 @@ def card_words():
     l, t, r, b = CONTENT
     w, h = screen_size(r - l, b - t - 190)
     x = (W - w) // 2
-    # Closer in on the line itself: the middle 60% of the break screen
-    cw, ch = round(img.width * 0.6), round(img.height * 0.6)
+    # Closer in on the line itself: the middle 78% of the break screen
+    cw, ch = round(img.width * 0.78), round(img.height * 0.78)
     cx, cy = (img.width - cw) // 2, (img.height - ch) // 2
     framed(card, fill_crop(img.crop((cx, cy, cx + cw, cy + ch)), w, h), (x, t, x + w, t + h))
 
@@ -342,9 +342,9 @@ def card_skip():
     else:
         src, _ = overlay("violet")
         src = src.copy()
-        # The re-drawn overlays put 2880px on one point-scale (text at 56px), so the
+        # The re-drawn overlays put 2880px at 2x Retina over 1440pt (text at 56pt), so the
         # ring goes in at that same scale to keep its size true to the picture
-        cx, cy = draw_skip_ring(src, 0.68, pt=src.width / 2880)
+        cx, cy = draw_skip_ring(src, 0.68, pt=src.width / 1440)
         screen = fill_crop(src, w, h)
         k = w / src.width
         ring_at = (cx * k, cy * k)
@@ -367,7 +367,7 @@ def card_skip():
 def card_rhythm():
     card = background()
     header(card, "FOUR PALETTES", "Short breaks, set to suit.",
-           "10 seconds to 3 minutes, every 15 minutes to 3 hours.")
+           "Aurora, Ember, Violet, plus Surprise — 10s to 3m, every 15m to 3h.")
     l, t, r, b = CONTENT
     gap = 48
     w = (r - l - gap * 2) // 3
