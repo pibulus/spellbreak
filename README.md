@@ -1,5 +1,7 @@
 # Spellbreak
 
+![Spellbreak macOS aurora screen break app](screenshots/hero.png)
+
 Break the digital spell. A menu bar break timer for macOS that interrupts
 screen trance with full-screen color fields: enough friction to make skipping
 deliberate, never punitive.
