@@ -65,3 +65,11 @@ CLAUDE.md
 
 # App Store Preview rendered videos
 screenshots/app-preview/*.mov
+
+# Local agent & ops notes (untracked on GitHub)
+AGENTS.md
+APP_STORE.md
+APP_STORE_SUBMISSION.md
+SIGNING_GUIDE.md
+GLOSSARY.md
+.launch-hints.yaml
