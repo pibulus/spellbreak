@@ -29,13 +29,13 @@ for that channel.
       | Store cards / IAP shots / preview | `screenshots/**` (also see #15) |
       | Website art / OG cards / video | `../spellbreak-site/static`, `launch/` |
 
-- [ ] **#18 Direct merchant proof.** With merchant approval open
-      `https://spellbreak.app/checkout`, inspect Square merchant/product
-      (A$19.00 AUD, one-time, item label, redirect to `/success`), do not pay,
-      deactivate only the newly created link and confirm inactive. Then run a
-      controlled sandbox order for paid redirect, email recovery text, download
-      on a second device, and refund handling consistent with "Easy refunds
-      anytime". Document the support/refund procedure.
+- [ ] **#18 Direct merchant proof.** 2027-01-02 live probe: `/api/payment/create`
+      returned 200; Square payment link order was DRAFT, A$19.00 AUD (1900),
+      location `LS821EYMQCANH`, one line item, redirect host `square.link`; the
+      probe link was deleted via Square API, retrieve returned 404 and checkout
+      URL returned 404. Still human: controlled sandbox paid order for email
+      recovery text, download on a second device, and refund handling
+      consistent with "Easy refunds anytime"; document support/refund procedure.
 - [ ] **Accept the honor-system sale model** (no purchaser verification,
       license server, or per-buyer revocation; `/success` and GitHub downloads
       are public) or change the product before promoting.
