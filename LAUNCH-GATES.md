@@ -75,8 +75,9 @@ for that channel.
 - [ ] **D1–D3** Production Direct build + notarization (human authorization),
       clean offline first-open on both architectures, GitHub draft release with
       both names, re-download/hash/doctor, live checkout smoke, cancel probe
-      link, update site if needed. Never republish 1.2.3 in place; cut a new
-      reviewed version from a frozen clean commit.
+      link, update site if needed. Never republish a shipped version in place
+      (v1.2.4 was cut from frozen commit `5f6ecb3`); cut the next reviewed
+      version from a frozen clean commit.
 - [ ] **R1–R4** Timing/pause/hold matrix, signed busy + privacy logs (see audit
       §12 for exact cases), overlay/audio/accessibility/load, install lifecycle
       across macOS 13 Intel and current Apple silicon.
