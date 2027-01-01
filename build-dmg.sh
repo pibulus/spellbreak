@@ -169,7 +169,11 @@ if [[ "$LOCAL_MODE" != "1" ]]; then
     APP_ZIP="${BUILD_ROOT}/${APP_NAME}-notarize.zip"
     APP_RESULT="${BUILD_ROOT}/notary-app.json"
     ditto -c -k --keepParent "$APP_BUNDLE" "$APP_ZIP"
-    xcrun notarytool submit "$APP_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait --output-json "$APP_RESULT"
+    if ! xcrun notarytool submit "$APP_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json > "$APP_RESULT"; then
+        rm -f "$APP_ZIP"
+        echo "❌ App notarization submission failed. See ${APP_RESULT}" >&2
+        exit 1
+    fi
     rm -f "$APP_ZIP"
     if ! python3 - "$APP_RESULT" <<'PY'
 import json, sys
@@ -271,7 +275,10 @@ codesign --verify --verbose "$DMG_PATH"
 
 echo "🔐 Submitting DMG for notarization (profile: ${NOTARY_PROFILE})..."
 DMG_RESULT="${BUILD_ROOT}/notary-dmg.json"
-xcrun notarytool submit "$DMG_PATH" --keychain-profile "$NOTARY_PROFILE" --wait --output-json "$DMG_RESULT"
+if ! xcrun notarytool submit "$DMG_PATH" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json > "$DMG_RESULT"; then
+    echo "❌ DMG notarization submission failed. See ${DMG_RESULT}" >&2
+    exit 1
+fi
 if ! python3 - "$DMG_RESULT" <<'PY'
 import json, sys
 try:
