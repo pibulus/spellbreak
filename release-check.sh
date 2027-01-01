@@ -101,12 +101,12 @@ fi
 DIRECT_BIN="${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
 DIRECT_CLEAN=1
 for direct_arch in arm64 x86_64; do
-    if otool -arch "$direct_arch" -L "$DIRECT_BIN" 2>/dev/null \
-        | grep -q "StoreKit"; then DIRECT_CLEAN=0; fi
-    if nm -arch "$direct_arch" -u "$DIRECT_BIN" 2>/dev/null \
-        | grep -q "StoreKit"; then DIRECT_CLEAN=0; fi
-    if strings -arch "$direct_arch" -a "$DIRECT_BIN" 2>/dev/null \
-        | grep -Eq 'StoreKit|com\.pabloalvarado\.spellbreak\.(trial|unlock)|SPELLBREAK_TRIAL_SECONDS|Try Free for 7 Days|Restore Purchase'; then
+    otool -arch "$direct_arch" -L "$DIRECT_BIN" > "$CHECK_TMP/direct-${direct_arch}-libs.txt" 2>/dev/null || true
+    nm -arch "$direct_arch" -u "$DIRECT_BIN" > "$CHECK_TMP/direct-${direct_arch}-imports.txt" 2>/dev/null || true
+    strings -arch "$direct_arch" -a "$DIRECT_BIN" > "$CHECK_TMP/direct-${direct_arch}-strings.txt" 2>/dev/null || true
+    if grep -q "StoreKit" "$CHECK_TMP/direct-${direct_arch}-libs.txt" \
+        || grep -q "StoreKit" "$CHECK_TMP/direct-${direct_arch}-imports.txt" \
+        || grep -Eq 'StoreKit|com\.pabloalvarado\.spellbreak\.(trial|unlock)|SPELLBREAK_TRIAL_SECONDS|Try Free for 7 Days|Restore Purchase' "$CHECK_TMP/direct-${direct_arch}-strings.txt"; then
         DIRECT_CLEAN=0
     fi
 done

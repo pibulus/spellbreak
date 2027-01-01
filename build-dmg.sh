@@ -134,11 +134,13 @@ if [[ "$LOCAL_MODE" != "1" ]]; then
 
     # Negative per-slice gate: Direct must contain no StoreKit or trial code/strings.
     for arch in arm64 x86_64; do
-        LIB_LINE=$(otool -arch "$arch" -L "$BIN")
-        IMPORTS=$(nm -arch "$arch" -u "$BIN")
-        STRINGS=$(strings -arch "$arch" -a "$BIN")
-        if printf '%s\n%s\n%s\n' "$LIB_LINE" "$IMPORTS" "$STRINGS" \
-            | grep -E 'StoreKit|com\.pabloalvarado\.spellbreak\.(trial|unlock)|SPELLBREAK_TRIAL_SECONDS|Try Free for 7 Days|Restore Purchase' >/dev/null; then
+        slice_report="${BUILD_ROOT}/direct-check-${arch}.txt"
+        {
+            otool -arch "$arch" -L "$BIN" 2>/dev/null || true
+            nm -arch "$arch" -u "$BIN" 2>/dev/null || true
+            strings -arch "$arch" -a "$BIN" 2>/dev/null || true
+        } > "$slice_report"
+        if grep -E 'StoreKit|com\.pabloalvarado\.spellbreak\.(trial|unlock)|SPELLBREAK_TRIAL_SECONDS|Try Free for 7 Days|Restore Purchase' "$slice_report" >/dev/null; then
             echo "❌ Direct ${arch} slice links StoreKit or carries App Store purchase strings. Fix compile flags." >&2
             exit 1
         fi
@@ -147,13 +149,14 @@ if [[ "$LOCAL_MODE" != "1" ]]; then
         echo "❌ Built app signature failed strict verification." >&2
         exit 1
     fi
-    if ! codesign -dv --verbose=4 "$APP_BUNDLE" 2>&1 | grep -q "Authority=Developer ID Application"; then
+    codesign -dv --verbose=4 "$APP_BUNDLE" > "${BUILD_ROOT}/direct-codesign.txt" 2>&1 || true
+    if ! grep -q "Authority=Developer ID Application" "${BUILD_ROOT}/direct-codesign.txt"; then
         echo "❌ Built app is not signed with Developer ID Application." >&2
         exit 1
     fi
-    ENTITLEMENTS=$(codesign -d --entitlements :- "$APP_BUNDLE" 2>/dev/null || true)
-    if ! printf '%s' "$ENTITLEMENTS" | grep -q "com.apple.security.app-sandbox" \
-        || printf '%s' "$ENTITLEMENTS" | grep -Eq "com.apple.security.(network|device.microphone|get-task-allow)"; then
+    codesign -d --entitlements :- "$APP_BUNDLE" > "${BUILD_ROOT}/direct-entitlements.plist" 2>/dev/null || true
+    if ! grep -q "com.apple.security.app-sandbox" "${BUILD_ROOT}/direct-entitlements.plist" \
+        || grep -Eq "com.apple.security.(network|device.microphone|get-task-allow)" "${BUILD_ROOT}/direct-entitlements.plist"; then
         echo "❌ Direct app entitlements must be sandbox-only with no network/mic/debug grants." >&2
         exit 1
     fi
