@@ -35,8 +35,10 @@ struct OverlayWindow: View {
     @State private var isHoldingToSkip = false
     @State private var holdProgress: Double = 0
     @State private var holdTimer: Timer?
-    @State private var breakEndsAt: Date?
+    @State private var holdStartedUptime: TimeInterval?
+    @State private var breakEndsAtUptime: TimeInterval?
     @State private var hasResolvedBreak = false
+    @FocusState private var muteFocused: Bool
     @State private var showSkipRing = false
     @State private var isHoveringRing = false
     @State private var escapePulse: Double = 0
@@ -176,11 +178,17 @@ struct OverlayWindow: View {
                 scheduleSkipRingReveal()
             }
         }
+        .onChange(of: showSkipRing) { visible in
+            appState.overlaySkipRingVisible = visible
+        }
         .onDisappear {
             cleanupScheduledWork()
             soundManager.stopAmbient()
             notificationObservers.forEach { NotificationCenter.default.removeObserver($0) }
             notificationObservers.removeAll()
+            appState.overlaySkipRingVisible = false
+            appState.overlayMuteFocused = false
+            muteFocused = false
         }
     }
 
@@ -268,6 +276,10 @@ struct OverlayWindow: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .focused($muteFocused)
+        .onChange(of: muteFocused) { focused in
+            appState.overlayMuteFocused = focused
+        }
         .scaleEffect(reduceMotion ? 1.0 : (isHoveringMute ? 1.08 : 1.0))
         .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.3), value: isHoveringMute)
         .animation(.easeOut(duration: 0.2), value: isAmbientAudible)
@@ -331,7 +343,11 @@ struct OverlayWindow: View {
         }
 
         hasResolvedBreak = false
-        breakEndsAt = Date().addingTimeInterval(actualBreakDuration)
+        showSkipRing = false
+        appState.overlaySkipRingVisible = false
+        // One monotonic deadline drives both the displayed countdown and completion,
+        // so wall-clock changes cannot end a locked break early or show a mismatched time.
+        breakEndsAtUptime = ProcessInfo.processInfo.systemUptime + actualBreakDuration
         updateCountdown()
         startCountdownTimer()
         scheduleSkipRingReveal()
@@ -376,7 +392,28 @@ struct OverlayWindow: View {
             toggleAmbientMute()
         }
 
-        notificationObservers = [escObs, holdObs, muteObs]
+        // A lost key window or deactivated app (focus change, Space switch, another app
+        // stealing key) must cancel any in-progress hold-to-skip immediately.
+        let finishHold: (Notification) -> Void = { note in
+            if let window = note.object as? OverlayPanelWindow, window.allowsKeyStatus {
+                cancelHoldToSkip()
+            }
+        }
+        let resignKeyObs = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification,
+            object: nil,
+            queue: .main,
+            using: finishHold
+        )
+        let resignActiveObs = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            cancelHoldToSkip()
+        }
+
+        notificationObservers = [escObs, holdObs, muteObs, resignKeyObs, resignActiveObs]
     }
 
     private func toggleAmbientMute() {
@@ -407,6 +444,7 @@ struct OverlayWindow: View {
         isHoldingToSkip = false
         holdTimer?.invalidate()
         holdTimer = nil
+        holdStartedUptime = nil
         if holdProgress < 1.0 && holdProgress > 0 {
             withAnimation(reduceMotion ? .linear(duration: 0.1) : .spring(duration: 0.3, bounce: 0.4)) {
                 holdProgress = 0
@@ -456,12 +494,12 @@ struct OverlayWindow: View {
     }
 
     private func updateCountdown() {
-        guard let breakEndsAt else {
+        guard let deadline = breakEndsAtUptime else {
             timeRemaining = Int(ceil(actualBreakDuration))
             return
         }
 
-        let remaining = max(0, breakEndsAt.timeIntervalSinceNow)
+        let remaining = max(0, deadline - ProcessInfo.processInfo.systemUptime)
         timeRemaining = Int(ceil(remaining))
     }
 
@@ -483,7 +521,9 @@ struct OverlayWindow: View {
     private func scheduleAutoCompletion() {
         dismissWorkItem?.cancel()
         let work = DispatchWorkItem {
-            completeBreak()
+            // Revalidated against the monotonic deadline; if this fires early the
+            // 0.25s countdown timer owns completion at the true deadline.
+            completeBreakIfDue()
         }
 
         dismissWorkItem = work
@@ -502,6 +542,17 @@ struct OverlayWindow: View {
     }
 
     private func completeBreak() {
+        completeBreakIfDue()
+    }
+
+    private func completeBreakIfDue() {
+        if let deadline = breakEndsAtUptime {
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
+            if remaining > 0.01 {
+                updateCountdown()
+                return
+            }
+        }
         resolveBreak(asSkipped: false)
     }
 
@@ -521,6 +572,8 @@ struct OverlayWindow: View {
         )
         isHoldingToSkip = false
         holdProgress = 0
+        holdStartedUptime = nil
+        appState.overlaySkipRingVisible = false
         countdownTimer?.invalidate()
         countdownTimer = nil
         holdTimer?.invalidate()
@@ -576,9 +629,10 @@ struct OverlayWindow: View {
         escapePulseResetWorkItem?.cancel()
         voiceOverAnnouncementWorkItem?.cancel()
         isHoldingToSkip = false
+        holdStartedUptime = nil
         showSkipRing = false
         escapePulse = 0
-        breakEndsAt = nil
+        breakEndsAtUptime = nil
         dismissWorkItem = nil
         closeWorkItem = nil
         skipRingWorkItem = nil
@@ -589,12 +643,14 @@ struct OverlayWindow: View {
     private func startHoldTimer() {
         holdProgress = 0
         let updateInterval = 0.05
-        let increments = requiredHoldDuration / updateInterval
+        holdStartedUptime = ProcessInfo.processInfo.systemUptime
+        let required = requiredHoldDuration
 
         holdTimer?.invalidate()
         holdTimer = Timer.scheduledCommonTimer(withTimeInterval: updateInterval, repeats: true) { timer in
-            if isHoldingToSkip && !lockMode {
-                holdProgress = min(holdProgress + (1.0 / increments), 1.0)
+            if isHoldingToSkip && !lockMode, let started = holdStartedUptime {
+                let elapsed = max(0, ProcessInfo.processInfo.systemUptime - started)
+                holdProgress = min(1.0, elapsed / max(0.1, required))
                 if holdProgress >= 1.0 {
                     timer.invalidate()
                     holdTimer = nil
@@ -603,6 +659,7 @@ struct OverlayWindow: View {
             } else {
                 timer.invalidate()
                 holdTimer = nil
+                holdStartedUptime = nil
                 withAnimation(reduceMotion ? .linear(duration: 0.1) : .spring(duration: 0.3, bounce: 0.4)) {
                     holdProgress = 0
                 }

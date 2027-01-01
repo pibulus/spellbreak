@@ -57,15 +57,17 @@ class StatusBarController: NSObject {
         popover.contentViewController = NSHostingController(rootView: menuView)
         popover.contentSize = NSSize(width: 208, height: NSSize.zero.height)
 
-        appState.$timerRunning
-            .merge(with: appState.$timerPaused)
-            .sink { [weak self] _ in
-                self?.updateIcon(force: true)
-            }
-            .store(in: &cancellables)
-
-        appState.$timeRemaining
-            .merge(with: appState.$pauseTimeRemaining)
+        // @Published emits in willSet; hop to the main queue so the sink reads the
+        // already-mutated state, and render from one combined snapshot so stop-at-zero
+        // or an overdue busy hold never leaves a stale tooltip or spoken value.
+        appState.$timerRunning.map { _ in () }
+            .merge(
+                with: appState.$timerPaused.map { _ in () },
+                appState.$timeRemaining.map { _ in () },
+                appState.$pauseTimeRemaining.map { _ in () },
+                appState.$busyHoldReason.map { _ in () }
+            )
+            .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.updateIcon()
             }
@@ -254,6 +256,9 @@ class StatusBarController: NSObject {
         guard let appState = appState else { return "Spellbreak" }
 
         if appState.timerRunning {
+            if appState.timeRemaining <= 0, let reason = appState.busyHoldReason {
+                return "Spellbreak: waiting out \(reason)"
+            }
             return "Spellbreak: \(appState.timeRemaining.mmss) until break"
         } else if appState.timerPaused {
             return "Spellbreak: resumes in \(appState.pauseTimeRemaining.mmss)"
@@ -266,6 +271,9 @@ class StatusBarController: NSObject {
         guard let appState = appState else { return "Timer off" }
 
         if appState.timerRunning {
+            if appState.timeRemaining <= 0, let reason = appState.busyHoldReason {
+                return "Waiting for \(reason) to finish"
+            }
             return "\(appState.timeRemaining.spokenDuration) until break"
         } else if appState.timerPaused {
             return "Paused, resumes in \(appState.pauseTimeRemaining.spokenDuration)"

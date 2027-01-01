@@ -518,7 +518,21 @@ async function main() {
   const existingProfiles = await api(
     `/profiles?filter[name]=${encodeURIComponent(PROFILE_NAME)}`,
   );
-  for (const old of existingProfiles.json?.data ?? []) {
+  const existingList = existingProfiles.json?.data ?? [];
+  if (existingList.length > 0 && !args.has("--recreate-profile")) {
+    // Never mutate Apple portal state as a diagnostic. Replacing an existing
+    // distribution profile (and invalidating the old one) requires the explicit flag.
+    apiError(
+      `Profile '${PROFILE_NAME}' already exists; refusing to delete/recreate it without --recreate-profile`,
+      { status: 409, json: existingList },
+    );
+  }
+  if (existingList.length > 0) {
+    say(
+      `\n⚠️  --recreate-profile set: replacing ${existingList.length} existing profile(s) named '${PROFILE_NAME}'. Embedded profiles in already-signed builds may need rebuilding.`,
+    );
+  }
+  for (const old of existingList) {
     const del = await api(`/profiles/${old.id}`, { method: "DELETE" });
     if (del.status < 300) warn(`Removed the old profile ${old.id} (same name)`);
   }

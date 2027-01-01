@@ -40,9 +40,12 @@ Package.resolved
 
 # Distribution builds
 dist/
+dist-local/
+build-local/
 *.dmg
 *.pkg
 *.zip
+.build-*-build_local_*/
 
 # Backup files
 *.bak

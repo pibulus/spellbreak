@@ -15,6 +15,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var store: Store!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // One instance only: if another Spellbreak copy (Direct or App Store) is
+        // already running, hand over to it instead of contending for timers,
+        // login registration and overlays with the same bundle identifier.
+        if let bundleID = Bundle.main.bundleIdentifier {
+            let currentPID = ProcessInfo.processInfo.processIdentifier
+            if let existing = NSWorkspace.shared.runningApplications.first(where: {
+                $0.bundleIdentifier == bundleID && $0.processIdentifier != currentPID
+            }) {
+                existing.activate(options: [])
+                NSApp.terminate(nil)
+                return
+            }
+        }
+
         // Hide dock icon since we're a menu bar app
         NSApp.setActivationPolicy(.accessory)
 
@@ -44,6 +58,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) {
         // Keep Command-, pointed at our PreferencesWindow even if SwiftUI refreshes menu items.
         rewireSettingsMenuItems()
+        #if APP_STORE
+        // Reconcile entitlement state on foreground return (trial expiry, refunds,
+        // purchases made on another Mac).
+        if let store {
+            Task { await store.refresh() }
+        }
+        #endif
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

@@ -90,6 +90,7 @@ struct PreferencesView: View {
     @FocusState private var focusedAboutLink: String?
     @EnvironmentObject var soundManager: SoundManager
     @EnvironmentObject var store: Store
+    @EnvironmentObject var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -216,15 +217,22 @@ struct PreferencesView: View {
                         VStack(spacing: 10) {
                             HStack(spacing: 12) {
                                 if selectedTab != 2 {
+                                    if !appState.timerRunning && !appState.timerPaused {
+                                        startTimerButton
+                                    }
                                     testBreakButton
                                 }
+                                #if APP_STORE
                                 if needsUnlock {
                                     unlockButton
                                 }
+                                #endif
                             }
+                            #if APP_STORE
                             if needsUnlock {
                                 unlockCaption
                             }
+                            #endif
                         }
                         .padding(.top, UI.buttonSpacing)
                         .padding(.horizontal, UI.sidePadding)
@@ -279,6 +287,23 @@ struct PreferencesView: View {
         } else if hoveredElement == key {
             hoveredElement = nil
         }
+    }
+
+    /// Finite, nearest-supported-option bindings shared by the displayed labels,
+    /// slider and accessibility. Reading is normalized before any Int conversion or
+    /// layout probe, so NaN/±infinity/1e100 in UserDefaults can never trap Settings.
+    private var intervalBinding: Binding<Double> {
+        Binding(
+            get: { SpellbreakLimits.clampInterval(breakIntervalMin) },
+            set: { breakIntervalMin = SpellbreakLimits.clampInterval($0) }
+        )
+    }
+
+    private var durationBinding: Binding<Double> {
+        Binding(
+            get: { SpellbreakLimits.clampDuration(breakDurationSec) },
+            set: { breakDurationSec = SpellbreakLimits.clampDuration($0) }
+        )
     }
 
     private func clampStoredTimingsIfNeeded() {
@@ -336,36 +361,83 @@ struct PreferencesView: View {
         }
     }
 
-    /// Paying (and website) users never see any of this: the row is just Test Break
-    private var needsUnlock: Bool {
-        switch store.currentAccess {
-        case .notStarted, .trial, .trialEnded: return true
-        case .checking, .unlocked: return false
+    /// Shown beside Test Break only while the timer is off, so a successful preview
+    /// is never mistaken for activation.
+    private var startTimerButton: some View {
+        let isHovered = hoveredElement == "start-button"
+        return Button {
+            soundManager.playButtonPress()
+            appState.startTimer()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "play.circle.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .accessibilityHidden(true)
+                Text("Start Timer")
+                    .font(.system(size: 16.5, weight: .bold, design: .rounded))
+            }
+            .foregroundColor(.spellCream)
+            .frame(maxWidth: .infinity)
+            .frame(height: UI.buttonHeight)
+            .background(Capsule().fill(Color.spellCream.opacity(isHovered ? 0.14 : 0.08)))
+            .overlay(
+                Capsule().stroke(
+                    LinearGradient(colors: [Color.spellPink, Color.spellPeach], startPoint: .leading, endPoint: .trailing),
+                    lineWidth: 2
+                )
+            )
+            .scaleEffect(reduceMotion ? 1.0 : (isHovered ? 1.01 : 1.0))
+            .animation(.easeOut(duration: 0.15), value: isHovered)
         }
+        .buttonStyle(.plain)
+        .onHover { setHover("start-button", $0) }
+        .accessibilityHint("Starts the scheduled break timer")
     }
 
-    /// Start the free week, or unlock once it's running or done. If the Mac launched
-    /// offline (e.g. login item before Wi-Fi associates), clicking retries product loading
-    /// rather than leaving the button permanently dead.
+    /// Paying (and website) users never see any of this: the row is just Test Break
+    private var needsUnlock: Bool {
+        #if APP_STORE
+        switch store.currentAccess {
+        case .notStarted, .trial, .trialEnded, .unavailable:
+            return true
+        case .checking:
+            // A hung/failed verification surfaces a retry + Restore row after the deadline.
+            return store.verificationNeedsRetry
+        case .unlocked:
+            return false
+        }
+        #else
+        return false
+        #endif
+    }
+
+    #if APP_STORE
+    /// Start the free week, or unlock once it's running or done. Each product is
+    /// independently usable: a missing trial product never blocks a paid unlock, a
+    /// pending approval is never re-requested, and loading/restore states are separate.
     private var unlockButton: some View {
+        let isBusy = store.isPurchasing || store.isRestoring || store.isLoadingProducts
         let startingTrial = store.currentAccess == .notStarted
-        let productsReady = store.unlockProduct != nil && (!startingTrial || store.trialProduct != nil)
-        let isBusy = store.isWorking || store.isLoadingProducts
+        let trialReady = startingTrial && store.trialProduct != nil && store.unlockProduct != nil
+        let unlockReady = store.unlockProduct != nil
         let title: String
         let iconName: String
 
-        if !productsReady {
-            title = isBusy ? "Connecting…" : "Load App Store"
-            iconName = "arrow.clockwise"
-        } else if startingTrial {
+        if store.pendingApproval {
+            title = "Check Purchase"
+            iconName = "hourglass"
+        } else if trialReady {
             title = "Try Free for 7 Days"
             iconName = "moon.stars"
-        } else if let price = store.unlockProduct?.displayPrice {
+        } else if unlockReady, let price = store.unlockProduct?.displayPrice {
             title = "Unlock · \(price)"
             iconName = "lock.open.fill"
+        } else if store.isLoadingProducts && store.unlockProduct == nil && store.trialProduct == nil {
+            title = "Connecting…"
+            iconName = "arrow.clockwise"
         } else {
-            title = "Unlock"
-            iconName = "lock.open.fill"
+            title = "Retry App Store"
+            iconName = "arrow.clockwise"
         }
 
         let isHovered = hoveredElement == "unlock-button"
@@ -373,12 +445,15 @@ struct PreferencesView: View {
         return Button {
             soundManager.playButtonPress()
             Task {
-                if !productsReady {
-                    await store.loadProducts()
-                } else if startingTrial {
+                if store.pendingApproval {
+                    await store.restore()
+                } else if trialReady {
                     await store.startTrial()
-                } else {
+                } else if unlockReady {
                     await store.unlock()
+                } else {
+                    await store.refresh()
+                    await store.loadProducts()
                 }
             }
         } label: {
@@ -410,62 +485,91 @@ struct PreferencesView: View {
         .onHover { hovering in
             setHover("unlock-button", hovering)
         }
+        .accessibilityLabel(title)
+        .accessibilityHint(unlockTermsText.isEmpty ? title : unlockTermsText)
     }
 
     private var unlockCaption: some View {
         let isRestoreHovered = hoveredElement == "restore-purchase"
-        return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(unlockCaptionText)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(.spellCream.opacity(0.68))
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            Button("Restore Purchase") {
-                Task { await store.restore() }
+        return VStack(alignment: .leading, spacing: 6) {
+            // Mandatory pre-trial terms stay visible in every state (Guideline 3.1.1):
+            // duration, scheduled-only cutoff, what stays free, and the localized price.
+            if !unlockTermsText.isEmpty {
+                Text(unlockTermsText)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.spellCream.opacity(0.74))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(unlockTermsText)
             }
-            .buttonStyle(.plain)
-            .font(.system(size: 12, weight: .semibold))
-            .underline(isRestoreHovered || restoreFocused)
-            .foregroundColor(isRestoreHovered || restoreFocused ? .spellCream : .spellCoral)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(isRestoreHovered ? Color.spellCream.opacity(0.08) : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .stroke(Color.spellCoral.opacity(restoreFocused ? 0.85 : 0), lineWidth: 1.5)
-            )
-            .focused($restoreFocused)
-            .modifier(NoDefaultFocusRing())
-            .onHover { setHover("restore-purchase", $0) }
-            .accessibilityHint("Restores a previous Spellbreak unlock from the App Store")
-            .disabled(store.isWorking)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                if let status = unlockStatusText {
+                    Text(status)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(Color.spellPeach)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel("App Store status: \(status)")
+                }
+                Spacer(minLength: 8)
+                Button("Restore Purchase") {
+                    Task { await store.restore() }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .semibold))
+                .underline(isRestoreHovered || restoreFocused)
+                .foregroundColor(isRestoreHovered || restoreFocused ? .spellCream : .spellCoral)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(isRestoreHovered ? Color.spellCream.opacity(0.08) : Color.clear)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(Color.spellCoral.opacity(restoreFocused ? 0.85 : 0), lineWidth: 1.5)
+                )
+                .focused($restoreFocused)
+                .modifier(NoDefaultFocusRing())
+                .onHover { setHover("restore-purchase", $0) }
+                .accessibilityHint("Restores a previous Spellbreak unlock from the App Store")
+                .disabled(store.isRestoring)
+            }
         }
         .padding(.horizontal, 4)
     }
 
-    /// Before the trial starts, App Review wants three things in plain sight (3.1.1):
-    /// how long it lasts, what stops when it ends, and what unlocking costs.
-    private var unlockCaptionText: String {
-        if let problem = store.problem {
-            return problem
-        }
+    /// Recoverable status line, presented separately from the terms so an error,
+    /// pending approval, or empty restore can never hide the price or cutoff.
+    private var unlockStatusText: String? {
+        if let problem = store.problem, !problem.isEmpty { return problem }
+        if store.pendingApproval { return "Purchase awaiting approval." }
+        if store.verificationNeedsRetry { return "App Store verification needs a retry." }
+        return nil
+    }
+
+    /// Persistent terms text: always describes duration, scheduled-only cutoff,
+    /// manual access, and the one-time price when known.
+    private var unlockTermsText: String {
         let price = store.unlockProduct?.displayPrice
+        let unlockPhrase = price.map { "\($0) once" } ?? "a one-time unlock"
         switch store.currentAccess {
         case .notStarted:
-            let then = price.map { "then \($0) once to keep them" } ?? "then a one-time unlock to keep them"
-            return "Scheduled breaks are free for 7 days, \(then). Test Break always works."
+            return "Scheduled breaks free for 7 days, then \(unlockPhrase). After the week, scheduled breaks pause; Test Break and Break Now stay free."
         case .trial:
             let days = store.trialDaysLeft ?? 1
-            return "Free trial: \(days) \(days == 1 ? "day" : "days") left. Scheduled breaks pause afterward until unlocked."
+            return "Free trial: \(days) \(days == 1 ? "day" : "days") left of scheduled breaks. Then scheduled breaks pause until \(unlockPhrase); manual breaks stay free."
         case .trialEnded:
-            return "The free week has ended. Scheduled breaks pause until unlocked; Test Break still works."
-        case .checking, .unlocked:
+            return "The free week has ended. Scheduled breaks pause until \(unlockPhrase); Test Break and Break Now stay free."
+        case .checking:
+            return store.verificationNeedsRetry
+                ? "Scheduled breaks stay paused while the App Store checkout is verified. Manual breaks stay free."
+                : ""
+        case .unavailable:
+            return "Could not reach the App Store. Manual breaks stay free; Retry or Restore Purchase reconnects scheduled breaks."
+        case .unlocked:
             return ""
         }
     }
+    #endif
 
     // MARK: - Timer Tab Content
     private var timerContent: some View {
@@ -479,7 +583,7 @@ struct PreferencesView: View {
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundColor(.spellCream.opacity(0.9))
                         Spacer()
-                        Text("\(Int(SpellbreakLimits.clampInterval(breakIntervalMin)))")
+                        Text("\(Int(intervalBinding.wrappedValue))")
                             .font(.system(size: 28, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(
@@ -499,10 +603,10 @@ struct PreferencesView: View {
                     .accessibilityHidden(true)
 
                     GradientSlider(
-                        value: $breakIntervalMin,
-                        options: [15, 20, 25, 30, 45, 60, 90, 120, 180],
+                        value: intervalBinding,
+                        options: SpellbreakLimits.intervalOptions,
                         accessibilityLabel: "Break interval",
-                        accessibilityValueFormatter: { "Every \(Int($0)) minutes" },
+                        accessibilityValueFormatter: { "Every \(Int(SpellbreakLimits.clampInterval($0))) minutes" },
                         soundManager: soundManager
                     )
                 }
@@ -514,7 +618,7 @@ struct PreferencesView: View {
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundColor(.spellCream.opacity(0.9))
                         Spacer()
-                        Text("\(Int(SpellbreakLimits.clampDuration(breakDurationSec)))")
+                        Text("\(Int(durationBinding.wrappedValue))")
                             .font(.system(size: 28, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(
@@ -534,10 +638,10 @@ struct PreferencesView: View {
                     .accessibilityHidden(true)
 
                     GradientSlider(
-                        value: $breakDurationSec,
-                        options: [10, 15, 20, 30, 60, 90, 120, 180],
+                        value: durationBinding,
+                        options: SpellbreakLimits.durationOptions,
                         accessibilityLabel: "Break duration",
-                        accessibilityValueFormatter: { "For \(Int($0)) seconds" },
+                        accessibilityValueFormatter: { "For \(Int(SpellbreakLimits.clampDuration($0))) seconds" },
                         soundManager: soundManager
                     )
                 }
@@ -838,6 +942,11 @@ struct PreferencesView: View {
                 .foregroundColor(.spellCream.opacity(0.56))
                 .accessibilityHidden(true)
 
+            Text("\(channelLabel) · v\(appVersion) (build \(appBuild))")
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .foregroundColor(.spellCream.opacity(0.48))
+                .accessibilityLabel("\(channelLabel) build \(appVersion), build \(appBuild)")
+
             #if !APP_STORE
             if let url = URL(string: "https://madebypablo.app") {
                 Link(destination: url) {
@@ -872,7 +981,20 @@ struct PreferencesView: View {
     }
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.3"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.4"
+    }
+
+    private var appBuild: String {
+        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
+    }
+
+    /// Distribution channel shown in About so support can identify the installed lane.
+    private var channelLabel: String {
+        #if APP_STORE
+        return "App Store"
+        #else
+        return "Direct"
+        #endif
     }
 
     @ViewBuilder
@@ -1192,10 +1314,19 @@ struct GradientSlider: View {
         }
         .accessibilityElement()
         .accessibilityLabel(accessibilityLabel)
-        .accessibilityValue(accessibilityValueFormatter(value))
+        // The formatter only ever receives a finite, supported option value.
+        .accessibilityValue(accessibilityValueFormatter(safeValue))
         .accessibilityAdjustableAction { direction in
             adjustValue(direction)
         }
+    }
+
+    /// Finite, nearest-supported-option value. Corrupt raw values (NaN, ±infinity,
+    /// 1e100, negative, off-grid) can never reach layout, Int casts or accessibility.
+    private var safeValue: Double {
+        guard let fallback = options.first else { return 0 }
+        guard value.isFinite, value > 0 else { return fallback }
+        return options.min { abs($0 - value) < abs($1 - value) } ?? fallback
     }
 
     private func updateValue(at x: CGFloat, width: CGFloat, animated: Bool) {
@@ -1205,7 +1336,7 @@ struct GradientSlider: View {
         let nearestIndex = min(max(Int(round(indexFloat)), 0), options.count - 1)
         let newSnappedValue = options[nearestIndex]
 
-        guard newSnappedValue != value else { return }
+        guard newSnappedValue != safeValue else { return }
 
         if animated {
             withAnimation(.easeOut(duration: 0.2)) {
@@ -1224,7 +1355,7 @@ struct GradientSlider: View {
 
     private func adjustValue(_ direction: AccessibilityAdjustmentDirection) {
         guard !options.isEmpty else { return }
-        let currentIndex = options.firstIndex(of: value) ?? closestIndex(to: value)
+        let currentIndex = options.firstIndex(of: safeValue) ?? closestIndex(to: safeValue)
         let nextIndex: Int
 
         switch direction {
@@ -1236,7 +1367,7 @@ struct GradientSlider: View {
             return
         }
 
-        guard options[nextIndex] != value else { return }
+        guard options[nextIndex] != safeValue else { return }
 
         if reduceMotion {
             value = options[nextIndex]
@@ -1256,7 +1387,7 @@ struct GradientSlider: View {
 
     private var normalizedValue: Double {
         guard options.count > 1 else { return 0 }
-        let index = options.firstIndex(of: value) ?? closestIndex(to: value)
+        let index = options.firstIndex(of: safeValue) ?? closestIndex(to: safeValue)
         return Double(index) / Double(options.count - 1)
     }
 }

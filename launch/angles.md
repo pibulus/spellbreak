@@ -16,7 +16,7 @@ Email subject: Why I built a break timer that is hard to ignore
 
 ## Feature note
 
-Hook: Spellbreak waits during calls, screen shares, full-screen apps, watched video, and mid-sentence typing, then shows a 15-second heads-up pill before dimming every display. Pausing takes a deliberate hold and auto-resumes after 30 minutes.
+Hook: Spellbreak waits during calls, screen shares, full-screen apps, watched video, and mid-sentence typing, then shows a 15-second heads-up pill before a scheduled break dims every display. Pausing takes a deliberate hold and auto-resumes after 30 minutes.
 Use when: When someone asks how it avoids interrupting meetings or what makes it different from a basic timer.
 Why it lands: Answers the obvious practical objections with concrete behavior.
 Social lead: Details in Spellbreak: waits for calls, screen shares, and mid-sentence typing; 15s heads-up pill; 20s every 20m default; 3-pause cap with 30-minute auto-resume; sandboxed DMG with zero network access.

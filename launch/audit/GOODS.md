@@ -17,16 +17,17 @@ Run with `--announce` to add search-engine ping basics.
 
 ### 1. Honest Ad Math (Why Organic Wins)
 - **Pricing**: About the price of a lunch, once, for something used every twenty minutes of every working day.
-- **One-time price**: $19.00 USD (A$19)
-- **Net after ~3.5% card fees**: $18.34 USD
-- **Break-even per sale**: **$18.34 USD** ($19.00 gross)
-- **Healthy 3x margin ceiling**: **$6.33 USD** per sale
+- **One-time price**: A$19.00 AUD (the checkout charges AUD; this is not US$19)
+- **Net after ~3.5% card fees**: A$18.34 AUD
+- **Break-even per sale**: **A$18.34 AUD** (A$19.00 gross)
+- **Healthy 3x margin ceiling**: **A$6.11 AUD** per sale
+- Any USD ad model must be recomputed from a separate FX assumption, not relabelled from these AUD figures.
 
 | Channel | Rough Conversion | Break-Even Click | Healthy 3x Max Click | Takeaway |
 | --- | --- | --- | --- | --- |
-| Broad search ads | 2.0% | $0.37 USD | **$0.13 USD** | Skip broad paid ads ($2.50–$6.00+ clicks bid up by $120–$420/yr monthly plans) |
-| Specific alternative searches | 5.0% | $0.92 USD | **$0.32 USD** | Great for organic comparison pages and honest FAQ answers |
-| Community threads & word of mouth | 8.0% | $1.47 USD | **$0.51 USD** | Best channel for a one-time indie app: real replies, demos, and sharing |
+| Broad search ads | 2.0% | A$0.37 AUD | **A$0.12 AUD** | Skip broad paid ads ($2.50–$6.00+ clicks bid up by $120–$420/yr monthly plans) |
+| Specific alternative searches | 5.0% | A$0.92 AUD | **A$0.31 AUD** | Great for organic comparison pages and honest FAQ answers |
+| Community threads & word of mouth | 8.0% | A$1.47 AUD | **A$0.49 AUD** | Best channel for a one-time indie app: real replies, demos, and sharing |
 
 ### 2. Searches Worth Showing Up For vs. Noisy Terms to Skip
 **Specific searches where this actually fits:**

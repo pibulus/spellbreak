@@ -113,6 +113,15 @@ class AppState: ObservableObject {
     @Published var timerPaused = false
     @Published var pauseTimeRemaining: TimeInterval = 0
     @Published var consecutivePauses: Int = 0
+    /// Short physical reason the timer is waiting out (e.g. "full screen"), surfaced
+    /// in the menu when a due break is held. Never contains app names or assertion text.
+    @Published var busyHoldReason: String?
+    /// Whether the overlay's hold-to-skip ring is currently visible; the key monitor
+    /// routes Space only when the ring (or an active hold) owns it.
+    var overlaySkipRingVisible = false
+    /// True while the overlay's speaker control holds keyboard focus so Space routes
+    /// to that focused control instead of the skip ring.
+    var overlayMuteFocused = false
 
     // MARK: - Dependencies & Controllers
     weak var soundManager: SoundManager?
@@ -130,17 +139,25 @@ class AppState: ObservableObject {
     private var preferencesCancellable: AnyCancellable?
     private var preferencesResizeCancellable: AnyCancellable?
     private var storeAccessCancellable: AnyCancellable?
+    private var storeRetryCancellable: AnyCancellable?
     private var overlayFailsafe: DispatchWorkItem?
     private var countdownWindowController: BreakCountdownWindowController?
     private var overlayKeyMonitor: Any?
+    private var spaceHoldActive = false
     private var testBreakObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
     private var willSleepObserver: NSObjectProtocol?
     private var screenChangeObserver: NSObjectProtocol?
     private var unlockObserver: NSObjectProtocol?
     private var defaultsObserver: NSObjectProtocol?
+    private var clockChangeObserver: NSObjectProtocol?
+    private var screenLockObserver: NSObjectProtocol?
+    private var screenUnlockObserver: NSObjectProtocol?
+    private var screensSleepObserver: NSObjectProtocol?
+    private var screensWakeObserver: NSObjectProtocol?
     private var currentBreakCountsTowardStats = true
     private var currentBreakResetTimerAnchor = true
+    private var currentBreakCompletedNaturally = false
     private let breakWarningLeadTime: TimeInterval = 15
 
     // MARK: - Session Context (for message generation)
@@ -162,17 +179,27 @@ class AppState: ObservableObject {
 
     private var pausedRemaining: TimeInterval = 0
     private var pausedUntil: Date?
+    private var pausedUntilUptime: TimeInterval?
+    private var pausedStartedUptime: TimeInterval?
     private var pausedStartedAt: Date?
     private var sleepAccumulatedWhilePaused: TimeInterval = 0
     private var heldDueBreakForBusyEnvironment = false
-    private var lastTickWallClock = Date()
-    private var lastTickUptime = ProcessInfo.processInfo.systemUptime
+    /// Live scheduling deadline on the monotonic clock. Wall anchors are persisted
+    /// only for relaunch; clock changes never move a live deadline.
+    private var nextBreakUptime: TimeInterval = 0
+    private var busyHoldStartedUptime: TimeInterval?
+    private var sleepStartedWallClock: Date?
     private var lastAwayPollUptime: TimeInterval = 0
     private var userIsAway = false
-    private var typingHoldStartedAt: Date?
+    private var screenLocked = false
+    private var typingHoldStartedUptime: TimeInterval?
+    private var pendingStartIntent = false
+    private var overlayShownAtUptime: TimeInterval = 0
     private var appliedBreakInterval: TimeInterval = 0
     private var appliedBreakDuration: TimeInterval = 0
     private var appliedLockMode: Bool = false
+
+    private var nowUptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     // MARK: - Computed Properties
     private var breakInterval: TimeInterval {
@@ -263,11 +290,7 @@ class AppState: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            guard let self else { return }
-            self.soundManager?.stopAmbientImmediately()
-            if self.showingOverlay {
-                self.showingOverlay = false
-            }
+            self?.handleSystemWillSleep()
         }
 
         screenChangeObserver = NotificationCenter.default.addObserver(
@@ -283,7 +306,7 @@ class AppState: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            guard let self = self, !self.timerRunning else { return }
+            guard let self = self, !self.timerRunning, !self.timerPaused else { return }
             self.resetConsecutivePauses()
             self.resumeTimer(freshInterval: true)
         }
@@ -294,6 +317,55 @@ class AppState: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             self?.handleBreakIntervalDidChangeIfNeeded()
+        }
+
+        clockChangeObserver = NotificationCenter.default.addObserver(
+            forName: Notification.Name.NSSystemClockDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleSystemClockDidChange()
+        }
+
+        // Locking the display or putting it to sleep is an away state: a break must
+        // not fire onto a dark screen or be consumed while the Mac is locked.
+        let distributed = DistributedNotificationCenter.default()
+        screenLockObserver = distributed.addObserver(
+            forName: Notification.Name("com.apple.screenIsLocked"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.screenLocked = true
+            self.userIsAway = true
+            self.heldDueBreakForBusyEnvironment = false
+            self.typingHoldStartedUptime = nil
+        }
+        screenUnlockObserver = distributed.addObserver(
+            forName: Notification.Name("com.apple.screenIsUnlocked"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.screenLocked = false
+            _ = self.restartIntervalIfUserCameBack()
+            self.updateTimeRemainingAndWarning()
+        }
+        screensSleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.screensDidSleepNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.userIsAway = true
+            self.heldDueBreakForBusyEnvironment = false
+        }
+        screensWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.screensDidWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.updateTimeRemainingAndWarning()
         }
     }
 
@@ -321,6 +393,21 @@ class AppState: ObservableObject {
         if let observer = defaultsObserver {
             NotificationCenter.default.removeObserver(observer)
         }
+        if let observer = clockChangeObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        if let observer = screenLockObserver {
+            DistributedNotificationCenter.default().removeObserver(observer)
+        }
+        if let observer = screenUnlockObserver {
+            DistributedNotificationCenter.default().removeObserver(observer)
+        }
+        if let observer = screensSleepObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        if let observer = screensWakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
         if let monitor = overlayKeyMonitor {
             NSEvent.removeMonitor(monitor)
         }
@@ -329,6 +416,7 @@ class AppState: ObservableObject {
         preferencesCancellable?.cancel()
         preferencesResizeCancellable?.cancel()
         storeAccessCancellable?.cancel()
+        storeRetryCancellable?.cancel()
     }
 
     private func bindStoreAccess() {
@@ -336,21 +424,60 @@ class AppState: ObservableObject {
         storeAccessCancellable = store.$access
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                guard let self else { return }
-                // If StoreKit resolves to .notStarted / .trialEnded (e.g. after a launch
-                // restore or trial expiry or refund), halt scheduled timers cleanly.
-                if (self.timerRunning || self.timerPaused) && !self.scheduledBreaksAllowed {
-                    self.resetConsecutivePauses()
-                    self.stopTimer()
-                }
+                self?.handleStoreAccessChange()
             }
+        #if APP_STORE
+        storeRetryCancellable = store.$verificationNeedsRetry
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.handleStoreAccessChange()
+            }
+        #endif
+    }
+
+    private func handleStoreAccessChange() {
+        guard store != nil else { return }
+        if !scheduledBreaksAllowed {
+            // If StoreKit resolves to a non-granting state (launch restore failure,
+            // trial expiry or refund), halt scheduled timers cleanly. A pending Start
+            // intent is dropped and Settings opens so the customer sees why.
+            if timerRunning || timerPaused {
+                resetConsecutivePauses()
+                stopTimer()
+            }
+            if pendingStartIntent && !storeVerificationPending {
+                pendingStartIntent = false
+                showPreferences()
+            }
+            return
+        }
+        // Verification resolved to allowed (or a fresh unlock): honor a pending Start
+        // exactly once, or resume a persisted desired schedule that was waiting.
+        if !timerRunning && !timerPaused && (pendingStartIntent || timerWasRunning) {
+            pendingStartIntent = false
+            startTimer()
+        }
+    }
+
+    private var storeVerificationPending: Bool {
+        #if APP_STORE
+        if case .checking = store?.currentAccess { return true }
+        #endif
+        return false
     }
 
     func startTimer() {
         guard scheduledBreaksAllowed else {
-            showPreferences()
+            if storeVerificationPending {
+                // First verification: accept Start as pending intent and resolve
+                // before firing any scheduled overlay.
+                pendingStartIntent = true
+            } else {
+                showPreferences()
+            }
             return
         }
+        pendingStartIntent = false
         stopTimer()
         appliedBreakInterval = breakInterval
         timerRunning = true
@@ -359,12 +486,13 @@ class AppState: ObservableObject {
 
         timerWasRunning = true
         lastBreakTimestamp = lastBreakTime.timeIntervalSince1970
+        nextBreakUptime = nowUptime + breakInterval
 
-        lastTickWallClock = Date()
-        lastTickUptime = ProcessInfo.processInfo.systemUptime
-        userIsAway = false
+        userIsAway = screenLocked
         heldDueBreakForBusyEnvironment = false
-        typingHoldStartedAt = nil
+        busyHoldStartedUptime = nil
+        busyHoldReason = nil
+        typingHoldStartedUptime = nil
 
         scheduleRepeatingBreakTimer()
         startStatusTimer()
@@ -375,10 +503,16 @@ class AppState: ObservableObject {
         timerPaused = false
         pausedRemaining = 0
         pausedUntil = nil
+        pausedUntilUptime = nil
+        pausedStartedUptime = nil
         pausedStartedAt = nil
         sleepAccumulatedWhilePaused = 0
         heldDueBreakForBusyEnvironment = false
-        typingHoldStartedAt = nil
+        busyHoldStartedUptime = nil
+        busyHoldReason = nil
+        typingHoldStartedUptime = nil
+        nextBreakUptime = 0
+        pendingStartIntent = false
         pauseTimeRemaining = 0
         pausedUntilTimestamp = 0
         pausedRemainingSec = 0
@@ -393,22 +527,59 @@ class AppState: ObservableObject {
         timerWasRunning = false
     }
 
+    /// Bounded environment check. Confirmed live calls, microphone use and dedicated
+    /// fullscreen spaces are protected indefinitely; the hands-off video/assertion
+    /// heuristic is capped so a stale assertion cannot silence breaks all day.
+    private func evaluateBusyHold() -> Bool {
+        if userIsAway || screenLocked {
+            setBusyHoldReason(nil)
+            return true
+        }
+        guard deferDuringFullscreen else {
+            setBusyHoldReason(nil)
+            return false
+        }
+        let check = ScreenBusy.check()
+        guard check.busy else {
+            busyHoldStartedUptime = nil
+            setBusyHoldReason(nil)
+            return false
+        }
+        if check.reason == .watchedVideo {
+            let started = busyHoldStartedUptime ?? nowUptime
+            busyHoldStartedUptime = started
+            let maxHeuristicHold: TimeInterval = 4 * 60 * 60
+            if nowUptime - started >= maxHeuristicHold {
+                setBusyHoldReason(nil)
+                return false
+            }
+        } else {
+            busyHoldStartedUptime = nil
+        }
+        setBusyHoldReason(check.reason?.label)
+        return true
+    }
+
+    private func setBusyHoldReason(_ reason: String?) {
+        if busyHoldReason != reason {
+            busyHoldReason = reason
+        }
+    }
+
     /// True when the environment itself should defer breaks (user away, fullscreen app,
     /// active mic/call, screen sharing/recording, or watched video). Used both to hold
     /// due breaks and to suppress the floating countdown pill.
     private func isEnvironmentBusy() -> Bool {
-        if userIsAway { return true }
-        guard deferDuringFullscreen else { return false }
-        return ScreenBusy.isBusy()
+        evaluateBusyHold()
     }
 
     private func grantPostBusyRunway() {
         heldDueBreakForBusyEnvironment = false
-        typingHoldStartedAt = nil
+        busyHoldStartedUptime = nil
+        setBusyHoldReason(nil)
+        typingHoldStartedUptime = nil
         let runway = min(breakWarningLeadTime, breakInterval)
-        lastBreakTime = Date().addingTimeInterval(runway - breakInterval)
-        lastBreakTimestamp = lastBreakTime.timeIntervalSince1970
-        timeRemaining = runway
+        setBreakDeadline(remaining: runway)
         scheduleRepeatingBreakTimer()
         updateCountdownPill()
     }
@@ -417,12 +588,12 @@ class AppState: ObservableObject {
         let activelyTypingOrDragging = ScreenBusy.secondsSinceLastKeystroke() < 2
             || ScreenBusy.isMouseButtonDown()
         guard activelyTypingOrDragging else {
-            typingHoldStartedAt = nil
+            typingHoldStartedUptime = nil
             return false
         }
-        let started = typingHoldStartedAt ?? Date()
-        typingHoldStartedAt = started
-        return Date().timeIntervalSince(started) < 30
+        let started = typingHoldStartedUptime ?? nowUptime
+        typingHoldStartedUptime = started
+        return nowUptime - started < 30
     }
 
     @discardableResult
@@ -448,7 +619,9 @@ class AppState: ObservableObject {
         guard userIsAway else { return false }
         userIsAway = false
         heldDueBreakForBusyEnvironment = false
-        typingHoldStartedAt = nil
+        busyHoldStartedUptime = nil
+        setBusyHoldReason(nil)
+        typingHoldStartedUptime = nil
         resetConsecutivePauses()
 
         if timerPaused {
@@ -457,6 +630,7 @@ class AppState: ObservableObject {
             pausedRemaining = breakInterval
             pausedRemainingSec = breakInterval
             pausedStartedAt = now
+            pausedStartedUptime = nowUptime
             lastPauseTimestamp = now.timeIntervalSince1970
             sleepAccumulatedWhilePaused = 0
             return true
@@ -465,6 +639,7 @@ class AppState: ObservableObject {
         guard timerRunning else { return false }
         lastBreakTime = Date()
         lastBreakTimestamp = lastBreakTime.timeIntervalSince1970
+        nextBreakUptime = nowUptime + breakInterval
         scheduleRepeatingBreakTimer()
         return true
     }
@@ -475,20 +650,23 @@ class AppState: ObservableObject {
         lastPauseTimestamp = 0
     }
 
-    private func measureSleepDurationAndAdvanceClock() -> TimeInterval {
-        let now = Date()
-        let uptime = ProcessInfo.processInfo.systemUptime
-        let slept = max(0, now.timeIntervalSince(lastTickWallClock) - (uptime - lastTickUptime))
-        lastTickWallClock = now
-        lastTickUptime = uptime
-        return slept
+    private func setBreakDeadline(remaining: TimeInterval) {
+        let safeRemaining = remaining.isFinite ? max(0, remaining) : breakInterval
+        nextBreakUptime = nowUptime + safeRemaining
+        lastBreakTime = Date().addingTimeInterval(safeRemaining - breakInterval)
+        lastBreakTimestamp = lastBreakTime.timeIntervalSince1970
+    }
+
+    private func currentBreakRemaining() -> TimeInterval {
+        max(0, nextBreakUptime - nowUptime)
     }
 
     func pauseTimer() {
         guard canPauseNow else { return }
 
         let now = Date()
-        let remaining = max(0, breakInterval - now.timeIntervalSince(lastBreakTime))
+        let uptime = nowUptime
+        let remaining = currentBreakRemaining()
         let resumeDate = now.addingTimeInterval(PausePolicy.pauseDurationSec)
 
         timer?.invalidate()
@@ -500,18 +678,19 @@ class AppState: ObservableObject {
         pausedRemaining = remaining
         pausedRemainingSec = remaining
         pausedUntil = resumeDate
+        pausedUntilUptime = uptime + PausePolicy.pauseDurationSec
         pausedStartedAt = now
+        pausedStartedUptime = uptime
         sleepAccumulatedWhilePaused = 0
         heldDueBreakForBusyEnvironment = false
-        typingHoldStartedAt = nil
+        busyHoldStartedUptime = nil
+        setBusyHoldReason(nil)
+        typingHoldStartedUptime = nil
         pausedUntilTimestamp = resumeDate.timeIntervalSince1970
         lastPauseTimestamp = now.timeIntervalSince1970
         consecutivePauses = min(consecutivePauses + 1, PausePolicy.maxConsecutivePauses)
         storedConsecutivePauses = consecutivePauses
         sessionPausedCount += 1
-
-        lastTickWallClock = now
-        lastTickUptime = ProcessInfo.processInfo.systemUptime
 
         timerPaused = true
         timeRemaining = remaining
@@ -526,7 +705,11 @@ class AppState: ObservableObject {
         elapsedWhilePausedOverride: TimeInterval? = nil
     ) {
         guard scheduledBreaksAllowed else {
-            showPreferences()
+            if storeVerificationPending {
+                pendingStartIntent = true
+            } else {
+                showPreferences()
+            }
             return
         }
         let wasPaused = timerPaused || pausedUntil != nil || elapsedWhilePausedOverride != nil
@@ -535,8 +718,10 @@ class AppState: ObservableObject {
         let elapsedActive: TimeInterval
         if let override = elapsedWhilePausedOverride {
             elapsedActive = max(0, override)
-        } else if let startedAt = pausedStartedAt {
-            elapsedActive = max(0, Date().timeIntervalSince(startedAt) - sleepAccumulatedWhilePaused)
+        } else if let startedAt = pausedStartedUptime {
+            // systemUptime excludes sleep, so active pause elapsed is monotonic and
+            // immune to wall-clock jumps.
+            elapsedActive = max(0, nowUptime - startedAt)
         } else {
             elapsedActive = 0
         }
@@ -552,10 +737,14 @@ class AppState: ObservableObject {
             )
         }
 
+        timerPaused = false
+        pausedUntil = nil
+        pausedUntilUptime = nil
+        pausedStartedUptime = nil
+        pausedStartedAt = nil
         startTimer()
 
-        lastBreakTime = Date().addingTimeInterval(remaining - breakInterval)
-        lastBreakTimestamp = lastBreakTime.timeIntervalSince1970
+        setBreakDeadline(remaining: remaining)
         updateTimeRemainingAndWarning()
         if playFeedback {
             soundManager?.playToggleOn()
@@ -563,7 +752,12 @@ class AppState: ObservableObject {
     }
 
     private var scheduledBreaksAllowed: Bool {
-        store?.allowsScheduledBreaks ?? true
+        #if APP_STORE
+        guard let store else { return false }
+        return store.allowsScheduledBreaks
+        #else
+        return store?.allowsScheduledBreaks ?? true
+        #endif
     }
 
     private func lockScheduledBreaks() {
@@ -612,8 +806,13 @@ class AppState: ObservableObject {
 
     func checkAndTriggerBreak() {
         guard timerRunning else { return }
-        guard !restartIntervalIfMacSlept() else { return }
         guard !restartIntervalIfUserCameBack() else { return }
+        // Revalidate the monotonic deadline on every callback: a stale or early
+        // timer firing can never launch a break before it is actually due.
+        guard currentBreakRemaining() <= 0.05 else {
+            updateTimeRemainingAndWarning()
+            return
+        }
         if isEnvironmentBusy() {
             heldDueBreakForBusyEnvironment = true
             return
@@ -632,23 +831,34 @@ class AppState: ObservableObject {
         triggerBreak(resetTimerSchedule: false)
     }
 
-    @discardableResult
-    private func restartIntervalIfMacSlept() -> Bool {
-        let slept = measureSleepDurationAndAdvanceClock()
-
-        if slept >= PausePolicy.sleepResetThresholdSec {
-            resetConsecutivePauses()
+    private func handleSystemWillSleep() {
+        sleepStartedWallClock = Date()
+        soundManager?.stopAmbientImmediately()
+        if showingOverlay {
+            showingOverlay = false
         }
+        // Persist the live wall anchor before sleep for a clean relaunch.
+        if timerRunning, nextBreakUptime > 0 {
+            lastBreakTime = Date().addingTimeInterval(currentBreakRemaining() - breakInterval)
+            lastBreakTimestamp = lastBreakTime.timeIntervalSince1970
+        }
+    }
 
-        guard timerRunning, slept >= max(60, currentBreakDurationSec) else { return false }
-
-        heldDueBreakForBusyEnvironment = false
-        typingHoldStartedAt = nil
-        let now = Date()
-        lastBreakTime = now
-        lastBreakTimestamp = now.timeIntervalSince1970
-        scheduleRepeatingBreakTimer()
-        return true
+    private func handleSystemClockDidChange() {
+        // Live deadlines are monotonic; only refresh persisted wall anchors so a
+        // relaunch after a clock change starts from the correct remaining time.
+        if timerRunning, nextBreakUptime > 0 {
+            lastBreakTime = Date().addingTimeInterval(currentBreakRemaining() - breakInterval)
+            lastBreakTimestamp = lastBreakTime.timeIntervalSince1970
+        }
+        if timerPaused, let pauseDate = pausedUntil {
+            pausedUntilTimestamp = pauseDate.timeIntervalSince1970
+        }
+        #if APP_STORE
+        Task { [weak store] in
+            await store?.refresh()
+        }
+        #endif
     }
 
     func triggerBreak(
@@ -660,12 +870,19 @@ class AppState: ObservableObject {
 
         currentBreakCountsTowardStats = countsTowardStats
         currentBreakResetTimerAnchor = resetsTimerAnchor
+        currentBreakCompletedNaturally = false
         heldDueBreakForBusyEnvironment = false
-        typingHoldStartedAt = nil
+        busyHoldStartedUptime = nil
+        setBusyHoldReason(nil)
+        typingHoldStartedUptime = nil
+        overlayShownAtUptime = nowUptime
 
         if resetsTimerAnchor {
             lastBreakTime = Date()
             lastBreakTimestamp = lastBreakTime.timeIntervalSince1970
+            if timerRunning {
+                nextBreakUptime = nowUptime + breakInterval
+            }
         }
 
         if timerRunning && resetTimerSchedule {
@@ -690,6 +907,7 @@ class AppState: ObservableObject {
     }
 
     func markBreakCompleted() {
+        currentBreakCompletedNaturally = true
         guard currentBreakCountsTowardStats else {
             currentBreakCountsTowardStats = true
             return
@@ -708,6 +926,7 @@ class AppState: ObservableObject {
     }
 
     func markBreakSkipped() {
+        currentBreakCompletedNaturally = false
         guard currentBreakCountsTowardStats else {
             currentBreakCountsTowardStats = true
             return
@@ -734,6 +953,16 @@ class AppState: ObservableObject {
                 if !showing {
                     self.overlayFailsafe?.cancel()
                     self.overlayFailsafe = nil
+                    if self.spaceHoldActive {
+                        self.spaceHoldActive = false
+                        NotificationCenter.default.post(
+                            name: OverlayWindow.holdSkipChanged,
+                            object: nil,
+                            userInfo: ["pressing": false]
+                        )
+                    }
+                    self.overlaySkipRingVisible = false
+                    self.overlayMuteFocused = false
                     if let monitor = self.overlayKeyMonitor {
                         NSEvent.removeMonitor(monitor)
                         self.overlayKeyMonitor = nil
@@ -749,25 +978,40 @@ class AppState: ObservableObject {
                     if !self.currentBreakResetTimerAnchor {
                         let postTestGrace: TimeInterval = 60
                         if self.timerRunning {
-                            let elapsed = max(0, Date().timeIntervalSince(self.lastBreakTime))
-                            let remaining = self.breakInterval - elapsed
+                            let remaining = self.currentBreakRemaining()
                             if remaining < postTestGrace {
-                                self.lastBreakTime = Date().addingTimeInterval(postTestGrace - self.breakInterval)
-                                self.lastBreakTimestamp = self.lastBreakTime.timeIntervalSince1970
+                                self.setBreakDeadline(remaining: postTestGrace)
                                 self.scheduleRepeatingBreakTimer()
                                 self.updateTimeRemainingAndWarning()
                             }
                         } else if self.timerPaused {
-                            self.sleepAccumulatedWhilePaused += self.currentBreakDurationSec
-                            let minResumeDate = Date().addingTimeInterval(postTestGrace)
-                            if let currentResume = self.pausedUntil, currentResume < minResumeDate {
-                                self.pausedUntil = minResumeDate
-                                self.pausedUntilTimestamp = minResumeDate.timeIntervalSince1970
+                            // Only a genuinely completed full-length preview counts as rest.
+                            // An early skip never touches pause debt; it only delays the
+                            // next auto-resume slightly so a break can't fire immediately.
+                            let actualElapsed = max(0, self.nowUptime - self.overlayShownAtUptime)
+                            if self.currentBreakCompletedNaturally,
+                               actualElapsed >= self.currentBreakDurationSec - 1 {
+                                self.sleepAccumulatedWhilePaused += actualElapsed
+                            }
+                            let minResumeUptime = self.nowUptime + postTestGrace
+                            if let currentResume = self.pausedUntilUptime, currentResume < minResumeUptime {
+                                self.pausedUntilUptime = minResumeUptime
+                                let newResumeDate = Date().addingTimeInterval(postTestGrace)
+                                self.pausedUntil = newResumeDate
+                                self.pausedUntilTimestamp = newResumeDate.timeIntervalSince1970
+                                self.pauseTimeRemaining = postTestGrace
+                            } else if self.pausedUntilUptime == nil {
+                                self.pausedUntilUptime = minResumeUptime
+                                let newResumeDate = Date().addingTimeInterval(postTestGrace)
+                                self.pausedUntil = newResumeDate
+                                self.pausedUntilTimestamp = newResumeDate.timeIntervalSince1970
                                 self.pauseTimeRemaining = postTestGrace
                             }
                         }
                     }
                     self.currentBreakResetTimerAnchor = true
+                    self.currentBreakCompletedNaturally = false
+                    self.overlayShownAtUptime = 0
                 }
             }
 
@@ -795,6 +1039,7 @@ class AppState: ObservableObject {
             let preferences = PreferencesView(initialTab: preferencesSelectedTab)
                 .environmentObject(soundManager)
                 .environmentObject(store)
+                .environmentObject(self)
 
             let styleMask: NSWindow.StyleMask = [.titled, .closable]
             let titleBarHeight = NSWindow.frameRect(forContentRect: .zero, styleMask: styleMask).height
@@ -825,15 +1070,24 @@ class AppState: ObservableObject {
 
             // Re-fit smoothly whenever StoreKit resolves trial/unlock state or products load
             // so the unlock row & caption never clip at the bottom on first launch.
-            preferencesResizeCancellable = Publishers.CombineLatest3(
+            #if APP_STORE
+            preferencesResizeCancellable = Publishers.CombineLatest4(
                 store.$access,
                 store.$unlockProduct,
+                store.$trialProduct,
                 store.$problem
             )
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _, _, _ in
+            .sink { [weak self] _, _, _, _ in
                 self?.refitPreferencesWindowIfNeeded()
             }
+            #else
+            preferencesResizeCancellable = store.$problem
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    self?.refitPreferencesWindowIfNeeded()
+                }
+            #endif
         } else if let tab {
             NotificationCenter.default.post(
                 name: PreferencesView.selectTabNotification,
@@ -875,6 +1129,7 @@ class AppState: ObservableObject {
         let probe = PreferencesView(initialTab: preferencesSelectedTab)
             .environmentObject(soundManager)
             .environmentObject(store)
+            .environmentObject(self)
         let styleMask: NSWindow.StyleMask = [.titled, .closable]
         let titleBarHeight = NSWindow.frameRect(forContentRect: .zero, styleMask: styleMask).height
         let screen = window.screen ?? NSScreen.main
@@ -963,6 +1218,50 @@ class AppState: ObservableObject {
         overlayKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
             guard let self, self.showingOverlay else { return event }
 
+            // Space is tracked as a held key: a consumed keyDown is ALWAYS paired with
+            // its keyUp release regardless of modifiers held at release time, so
+            // pressing Space and adding Option before letting go cannot complete a hold.
+            if event.keyCode == 49 {
+                if event.type == .keyUp {
+                    if self.spaceHoldActive {
+                        self.spaceHoldActive = false
+                        NotificationCenter.default.post(
+                            name: OverlayWindow.holdSkipChanged,
+                            object: nil,
+                            userInfo: ["pressing": false]
+                        )
+                        return nil
+                    }
+                    let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                    return modifiers.intersection([.command, .control, .option]).isEmpty ? nil : event
+                }
+                let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                if !modifiers.intersection([.command, .control, .option]).isEmpty {
+                    if self.spaceHoldActive {
+                        self.spaceHoldActive = false
+                        NotificationCenter.default.post(
+                            name: OverlayWindow.holdSkipChanged,
+                            object: nil,
+                            userInfo: ["pressing": false]
+                        )
+                    }
+                    return event
+                }
+                // Route by focused control: let a focused overlay control handle Space.
+                if self.overlayMuteFocused { return event }
+                // Only consume Space once the skip ring exists; before reveal it is free.
+                guard self.overlaySkipRingVisible || self.spaceHoldActive else { return event }
+                if !event.isARepeat && !self.spaceHoldActive {
+                    self.spaceHoldActive = true
+                    NotificationCenter.default.post(
+                        name: OverlayWindow.holdSkipChanged,
+                        object: nil,
+                        userInfo: ["pressing": true]
+                    )
+                }
+                return nil
+            }
+
             // Allow standard Command, Control, and Option shortcuts (Command-Q, VoiceOver chords, etc.) through untouched
             let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             if !modifiers.intersection([.command, .control, .option]).isEmpty {
@@ -972,24 +1271,17 @@ class AppState: ObservableObject {
             switch event.keyCode {
             case 48: // Tab — allow Full Keyboard Access focus traversal between overlay controls
                 return event
-            case 53: // Escape — gentle pulse, never system beep
+            case 53: // Escape — cancel any hold and pulse, never system beep
                 if event.type == .keyDown && !event.isARepeat {
+                    if self.spaceHoldActive {
+                        self.spaceHoldActive = false
+                        NotificationCenter.default.post(
+                            name: OverlayWindow.holdSkipChanged,
+                            object: nil,
+                            userInfo: ["pressing": false]
+                        )
+                    }
                     NotificationCenter.default.post(name: OverlayWindow.escapePressed, object: nil)
-                }
-                return nil
-            case 49: // Space — hold to skip (accessibility & keyboard parity with pointer hold)
-                if event.type == .keyDown && !event.isARepeat {
-                    NotificationCenter.default.post(
-                        name: OverlayWindow.holdSkipChanged,
-                        object: nil,
-                        userInfo: ["pressing": true]
-                    )
-                } else if event.type == .keyUp {
-                    NotificationCenter.default.post(
-                        name: OverlayWindow.holdSkipChanged,
-                        object: nil,
-                        userInfo: ["pressing": false]
-                    )
                 }
                 return nil
             case 46: // M — mute/unmute ambient audio during a break
@@ -1066,18 +1358,53 @@ class AppState: ObservableObject {
     }
 
     private func handleSystemWake() {
+        let slept: TimeInterval
+        if let sleepStart = sleepStartedWallClock {
+            slept = min(max(0, Date().timeIntervalSince(sleepStart)), 7 * 24 * 60 * 60)
+        } else {
+            slept = 0
+        }
+        sleepStartedWallClock = nil
+
+        if slept >= PausePolicy.sleepResetThresholdSec {
+            resetConsecutivePauses()
+        }
+
+        #if APP_STORE
+        Task { [weak store] in
+            await store?.refresh()
+        }
+        #endif
+
         if timerPaused {
+            if slept > 0 {
+                sleepAccumulatedWhilePaused += slept
+            }
+            if sleepAccumulatedWhilePaused >= PausePolicy.sleepResetThresholdSec {
+                resetConsecutivePauses()
+            }
+            // Re-anchor the monotonic pause deadline to the persisted wall deadline.
+            if let resumeDate = pausedUntil {
+                let remainingPause = max(0, resumeDate.timeIntervalSinceNow)
+                pausedUntilUptime = nowUptime + remainingPause
+            }
             updateTimeRemainingAndWarning()
             return
         }
         guard timerRunning else { return }
-        if !restartIntervalIfMacSlept() {
-            let elapsed = max(0, Date().timeIntervalSince(lastBreakTime))
-            let remaining = breakInterval - elapsed
+        if slept >= max(60, currentBreakDurationSec) {
+            // A genuine rest: start a fresh interval.
+            heldDueBreakForBusyEnvironment = false
+            busyHoldStartedUptime = nil
+            setBusyHoldReason(nil)
+            typingHoldStartedUptime = nil
+            setBreakDeadline(remaining: breakInterval)
+            scheduleRepeatingBreakTimer()
+        } else {
+            let remaining = currentBreakRemaining()
             let wakeGracePeriod: TimeInterval = 180
             if remaining < wakeGracePeriod {
-                lastBreakTime = Date().addingTimeInterval(wakeGracePeriod - breakInterval)
-                lastBreakTimestamp = lastBreakTime.timeIntervalSince1970
+                setBreakDeadline(remaining: wakeGracePeriod)
                 scheduleRepeatingBreakTimer()
             }
         }
@@ -1088,24 +1415,16 @@ class AppState: ObservableObject {
         guard timerRunning else {
             hideCountdownPill()
             if timerPaused {
-                let slept = measureSleepDurationAndAdvanceClock()
-                if slept > 5 {
-                    sleepAccumulatedWhilePaused += slept
-                }
-                if sleepAccumulatedWhilePaused >= PausePolicy.sleepResetThresholdSec {
-                    resetConsecutivePauses()
-                }
                 restartIntervalIfUserCameBack()
                 guard !showingOverlay else { return }
-                guard let resumeDate = pausedUntil else {
-                    if scheduledBreaksAllowed {
-                        resumeTimer(freshInterval: false, playFeedback: false)
-                    } else {
-                        lockScheduledBreaks()
-                    }
-                    return
+                let remainingPause: TimeInterval
+                if let deadline = pausedUntilUptime {
+                    remainingPause = deadline - nowUptime
+                } else if let resumeDate = pausedUntil {
+                    remainingPause = resumeDate.timeIntervalSinceNow
+                } else {
+                    remainingPause = -1
                 }
-                let remainingPause = resumeDate.timeIntervalSinceNow
                 if remainingPause <= 0 {
                     if scheduledBreaksAllowed {
                         let restedDuringSleep = sleepAccumulatedWhilePaused >= max(60, currentBreakDurationSec)
@@ -1120,15 +1439,14 @@ class AppState: ObservableObject {
             } else {
                 timeRemaining = 0
                 pauseTimeRemaining = 0
+                setBusyHoldReason(nil)
             }
             return
         }
 
-        restartIntervalIfMacSlept()
         restartIntervalIfUserCameBack()
 
-        let elapsed = max(0, Date().timeIntervalSince(lastBreakTime))
-        let remaining = breakInterval - elapsed
+        let remaining = currentBreakRemaining()
 
         if remaining <= 0 {
             timeRemaining = 0
@@ -1205,17 +1523,19 @@ class AppState: ObservableObject {
 
     private func restoreTimerState() {
         let now = Date()
-        if lastPauseTimestamp > 0,
-           now.timeIntervalSince1970 - lastPauseTimestamp < PausePolicy.pauseDurationSec * 2 {
-            consecutivePauses = min(max(0, storedConsecutivePauses), PausePolicy.maxConsecutivePauses)
-        } else {
-            resetConsecutivePauses()
-        }
+        let uptime = nowUptime
+
+        // A pause cycle persists across relaunch: only a documented reset (completed
+        // break, away rest, sleep >= 15 min, or entitlement loss) clears the cap.
+        consecutivePauses = min(max(0, storedConsecutivePauses), PausePolicy.maxConsecutivePauses)
 
         // Restore an active timed pause (or auto-resume if its window elapsed while closed)
         if let resumeDate = PausePolicy.clampedResumeDate(storedTimestamp: pausedUntilTimestamp, now: now) {
             guard scheduledBreaksAllowed else {
-                stopTimer()
+                // Keep desired scheduling persisted; entitlement resolution will resume.
+                pausedUntilTimestamp = 0
+                pausedRemainingSec = 0
+                stopTimerKeepingDesire()
                 return
             }
             let remainingPause = resumeDate.timeIntervalSince(now)
@@ -1225,7 +1545,11 @@ class AppState: ObservableObject {
                 : resumeDate.addingTimeInterval(-PausePolicy.pauseDurationSec)
             if remainingPause > 0 {
                 pausedUntil = resumeDate
+                pausedUntilUptime = uptime + remainingPause
                 pausedStartedAt = startedAt
+                // Unknown downtime while the app was closed is NOT credited as active
+                // screen time; only active pause time after relaunch reduces debt.
+                pausedStartedUptime = uptime
                 sleepAccumulatedWhilePaused = 0
                 pausedUntilTimestamp = resumeDate.timeIntervalSince1970
                 pausedRemaining = savedBreakRemaining
@@ -1233,8 +1557,6 @@ class AppState: ObservableObject {
                 timerPaused = true
                 timeRemaining = savedBreakRemaining
                 pauseTimeRemaining = remainingPause
-                lastTickWallClock = now
-                lastTickUptime = ProcessInfo.processInfo.systemUptime
                 startStatusTimer()
                 return
             } else {
@@ -1244,18 +1566,41 @@ class AppState: ObservableObject {
                 if startFresh {
                     resetConsecutivePauses()
                 }
+                // The app was closed across the pause deadline; downtime is unknown and
+                // must not be credited as active screen time. Resume the saved debt.
                 resumeTimer(
                     freshInterval: startFresh,
                     playFeedback: false,
-                    elapsedWhilePausedOverride: max(0, now.timeIntervalSince(startedAt))
+                    elapsedWhilePausedOverride: 0
                 )
                 return
             }
         }
 
-        guard timerWasRunning && lastBreakTimestamp > 0 else { return }
+        // `timerWasRunning` is the user's persisted desire to schedule, independent of
+        // whether the timer is active, paused or waiting for entitlement verification.
+        guard timerWasRunning else { return }
+
         guard scheduledBreaksAllowed else {
-            timerWasRunning = false
+            // Keep the desire; handleStoreAccessChange starts a fresh interval as soon
+            // as StoreKit grants/verifies access.
+            timerRunning = false
+            timeRemaining = 0
+            return
+        }
+
+        let percentileRestart = { [weak self] in
+            guard let self else { return }
+            self.timerRunning = true
+            self.setBreakDeadline(remaining: self.breakInterval)
+            self.scheduleRepeatingBreakTimer()
+            self.startStatusTimer()
+            self.updateTimeRemainingAndWarning()
+        }
+
+        guard lastBreakTimestamp > 0, lastBreakTimestamp.isFinite else {
+            // Missing/invalid anchor with scheduling desired: start a fresh interval.
+            percentileRestart()
             return
         }
 
@@ -1265,8 +1610,9 @@ class AppState: ObservableObject {
         if elapsed < breakInterval {
             lastBreakTime = lastBreak
             timerRunning = true
-
             let remainingTime = breakInterval - elapsed
+            setBreakDeadline(remaining: remainingTime)
+
             timer = Timer.scheduledCommonTimer(
                 withTimeInterval: max(0.1, remainingTime),
                 tolerance: 0.5,
@@ -1281,11 +1627,9 @@ class AppState: ObservableObject {
             updateTimeRemainingAndWarning()
         } else if elapsed < breakInterval * 2 {
             timerRunning = true
-            timerWasRunning = true
-
-            let grace: TimeInterval = 5
-            lastBreakTime = Date().addingTimeInterval(grace - breakInterval)
-            timer = Timer.scheduledCommonTimer(withTimeInterval: grace, repeats: false) { [weak self] _ in
+            let runway = min(breakWarningLeadTime, breakInterval)
+            setBreakDeadline(remaining: runway)
+            timer = Timer.scheduledCommonTimer(withTimeInterval: runway, tolerance: 0.5, repeats: false) { [weak self] _ in
                 guard let self = self else { return }
                 self.checkAndTriggerBreak()
                 if self.timerRunning {
@@ -1296,7 +1640,28 @@ class AppState: ObservableObject {
             startStatusTimer()
             updateTimeRemainingAndWarning()
         } else {
-            timerWasRunning = false
+            // Stale anchor after a long absence: keep the schedule the user wanted and
+            // restart a fresh interval instead of silently discarding it.
+            percentileRestart()
         }
+    }
+
+    /// Stops active timers while keeping `timerWasRunning` (the persisted desire).
+    private func stopTimerKeepingDesire() {
+        timer?.invalidate()
+        timer = nil
+        statusTimer?.invalidate()
+        statusTimer = nil
+        timerRunning = false
+        timerPaused = false
+        pausedUntil = nil
+        pausedUntilUptime = nil
+        pausedStartedUptime = nil
+        pausedUntilTimestamp = 0
+        pausedRemainingSec = 0
+        nextBreakUptime = 0
+        timeRemaining = 0
+        pauseTimeRemaining = 0
+        hideCountdownPill()
     }
 }

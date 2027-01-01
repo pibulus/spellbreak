@@ -114,6 +114,9 @@ struct MenuViewSimple: View {
 
     private var statusSubtext: String {
         if appState.timerRunning {
+            if appState.timeRemaining <= 0, let reason = appState.busyHoldReason {
+                return "waiting · \(reason)"
+            }
             return "until break"
         }
         if hoveredItem == "status-card" {
@@ -124,6 +127,9 @@ struct MenuViewSimple: View {
 
     private var statusAccessibilityValue: String {
         if appState.timerRunning {
+            if appState.timeRemaining <= 0, let reason = appState.busyHoldReason {
+                return "Waiting for \(reason) to finish"
+            }
             return "\(appState.timeRemaining.spokenDuration) until break"
         } else if appState.timerPaused {
             return "Paused, resumes in \(appState.pauseTimeRemaining.spokenDuration)"
@@ -235,7 +241,7 @@ struct HoldToPauseMenuItem: View {
 
     @State private var isHolding = false
     @State private var holdProgress: Double = 0
-    @State private var holdStartedAt: Date?
+    @State private var holdStartedUptime: TimeInterval?
     @State private var holdDurationAtStart: TimeInterval = 4
     @State private var holdTimer: Timer?
     @State private var hasCompletedThisPress = false
@@ -389,7 +395,7 @@ struct HoldToPauseMenuItem: View {
             },
             onKeyUp: {
                 if isHolding {
-                    let elapsed = holdStartedAt.map { Date().timeIntervalSince($0) } ?? 0
+                    let elapsed = holdStartedUptime.map { ProcessInfo.processInfo.systemUptime - $0 } ?? 0
                     cancelHold(asQuickTap: elapsed < 0.45)
                 }
                 hasCompletedThisPress = false
@@ -411,7 +417,7 @@ struct HoldToPauseMenuItem: View {
                 }
                 .onEnded { _ in
                     if isHolding {
-                        let elapsed = holdStartedAt.map { Date().timeIntervalSince($0) } ?? 0
+                        let elapsed = holdStartedUptime.map { ProcessInfo.processInfo.systemUptime - $0 } ?? 0
                         cancelHold(asQuickTap: elapsed < 0.45)
                     }
                     hasCompletedThisPress = false
@@ -450,19 +456,20 @@ struct HoldToPauseMenuItem: View {
 
         let duration = appState.requiredPauseHoldDuration
         holdDurationAtStart = duration
-        holdStartedAt = Date()
+        holdStartedUptime = ProcessInfo.processInfo.systemUptime
         holdProgress = 0
         isHolding = true
         appState.soundManager?.playSliderGrab()
 
         holdTimer?.invalidate()
         holdTimer = Timer.scheduledCommonTimer(withTimeInterval: 0.03, tolerance: 0.005, repeats: true) { timer in
-            guard isHolding, appState.canPauseNow, let started = holdStartedAt else {
+            guard isHolding, appState.canPauseNow, let started = holdStartedUptime else {
                 timer.invalidate()
                 cancelHold(asQuickTap: false)
                 return
             }
-            let elapsed = Date().timeIntervalSince(started)
+            // Monotonic elapsed: wall-clock changes cannot stretch or undo the hold.
+            let elapsed = max(0, ProcessInfo.processInfo.systemUptime - started)
             let progress = min(1.0, elapsed / max(0.5, holdDurationAtStart))
             holdProgress = progress
             if progress >= 1.0 {
@@ -482,7 +489,7 @@ struct HoldToPauseMenuItem: View {
         isHolding = false
         holdTimer?.invalidate()
         holdTimer = nil
-        holdStartedAt = nil
+        holdStartedUptime = nil
         holdProgress = 0
         onPauseCompleted()
     }
@@ -491,7 +498,7 @@ struct HoldToPauseMenuItem: View {
         isHolding = false
         holdTimer?.invalidate()
         holdTimer = nil
-        holdStartedAt = nil
+        holdStartedUptime = nil
 
         if holdProgress > 0 {
             withAnimation(reduceMotion ? .linear(duration: 0.1) : .spring(duration: 0.28, bounce: 0.3)) {
@@ -532,7 +539,7 @@ struct HoldToPauseMenuItem: View {
         tapHintWorkItem = nil
         isHolding = false
         holdProgress = 0
-        holdStartedAt = nil
+        holdStartedUptime = nil
         hasCompletedThisPress = false
         showTapHint = false
         tapNudgeOffset = 0
@@ -547,6 +554,7 @@ private struct MenuKeyboardHoldModifier: ViewModifier {
     let onKeyUp: () -> Void
 
     @State private var legacyKeyMonitor: Any?
+    @State private var legacyHeldKeyCode: UInt16?
 
     func body(content: Content) -> some View {
         if #available(macOS 14.0, *) {
@@ -584,17 +592,31 @@ private struct MenuKeyboardHoldModifier: ViewModifier {
             NSEvent.removeMonitor(existing)
             legacyKeyMonitor = nil
         }
-        guard active else { return }
+        if !active {
+            legacyHeldKeyCode = nil
+            return
+        }
         legacyKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
+            // Pair every consumed keyDown with its keyUp even if modifiers change
+            // in between, so adding Option before release can never complete a hold.
+            if let heldKey = legacyHeldKeyCode, event.type == .keyUp, event.keyCode == heldKey {
+                legacyHeldKeyCode = nil
+                onKeyUp()
+                return nil
+            }
             let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             guard modifiers.intersection([.command, .control, .option]).isEmpty else { return event }
             guard event.keyCode == 49 || event.keyCode == 36 else { return event } // Space or Return
             if event.type == .keyDown {
                 if !event.isARepeat {
+                    legacyHeldKeyCode = event.keyCode
                     onKeyDown()
+                } else if legacyHeldKeyCode == nil {
+                    legacyHeldKeyCode = event.keyCode
                 }
                 return nil
             } else if event.type == .keyUp {
+                legacyHeldKeyCode = nil
                 onKeyUp()
                 return nil
             }

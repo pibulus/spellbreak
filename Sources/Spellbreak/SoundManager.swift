@@ -25,6 +25,7 @@ class SoundManager: NSObject, ObservableObject, NSSoundDelegate {
     private var activeSounds: [NSSound] = []
     private var lastOutputDeviceID: AudioDeviceID = SoundManager.currentDefaultOutputDevice()
     private var outputRouteListenerBlock: AudioObjectPropertyListenerBlock?
+    private var outputRouteListenerInstalled = false
     private let logger = Logger(subsystem: "com.pabloalvarado.spellbreak", category: "SoundManager")
 
     // MARK: - Persisted Properties
@@ -136,23 +137,50 @@ class SoundManager: NSObject, ObservableObject, NSSoundDelegate {
             if self.isPlaying && !Self.isBuiltInSpeaker(previousDevice) && Self.isBuiltInSpeaker(newDevice) {
                 self.stopAmbientImmediately()
             } else if self.isPlaying, let player = self.audioPlayer, !player.isPlaying {
-                // Recover cleanly if a Bluetooth/USB route switch stalled AVAudioPlayer
-                self.loadAmbientSound()
-                self.audioPlayer?.volume = self.ambientTargetVolume
-                _ = self.audioPlayer?.play()
+                // Recover cleanly if a Bluetooth/USB route switch stalled AVAudioPlayer.
+                // Check the restart result, reset stale playing state on failure, and
+                // reuse the same guarded fade-in as a normal start.
+                self.recoverStalledAmbientPlayback()
             }
         }
         outputRouteListenerBlock = block
-        AudioObjectAddPropertyListenerBlock(
+        let status = AudioObjectAddPropertyListenerBlock(
             AudioObjectID(kAudioObjectSystemObject),
             &address,
             DispatchQueue.main,
             block
         )
+        outputRouteListenerInstalled = (status == noErr)
+        if !outputRouteListenerInstalled {
+            // Speaker-fallback protection is unavailable; keep a generic diagnostic
+            // without device names or raw audio errors.
+            logger.error("Output route listener registration failed (status \(status))")
+        }
+    }
+
+    private func recoverStalledAmbientPlayback() {
+        loadAmbientSound()
+        guard let player = audioPlayer else {
+            stopAmbientImmediately()
+            return
+        }
+        player.volume = 0
+        guard player.play() else {
+            logger.error("Ambient recovery playback failed")
+            lastError = AudioError.playbackFailed
+            stopAmbientImmediately()
+            return
+        }
+        lastError = nil
+        isPlaying = true
+        startAmbientFadeIn()
     }
 
     private func removeOutputRouteObserver() {
-        guard let block = outputRouteListenerBlock else { return }
+        guard let block = outputRouteListenerBlock, outputRouteListenerInstalled else {
+            outputRouteListenerBlock = nil
+            return
+        }
         var address = Self.defaultOutputAddress
         AudioObjectRemovePropertyListenerBlock(
             AudioObjectID(kAudioObjectSystemObject),
@@ -161,6 +189,7 @@ class SoundManager: NSObject, ObservableObject, NSSoundDelegate {
             block
         )
         outputRouteListenerBlock = nil
+        outputRouteListenerInstalled = false
     }
 
     // MARK: - Ambient Audio
@@ -171,7 +200,7 @@ class SoundManager: NSObject, ObservableObject, NSSoundDelegate {
         }
 
         let error = AudioError.fileNotFound("ambient_loop.m4a")
-        logger.error("Failed to find audio file: \(error.localizedDescription)")
+        logger.error("Ambient audio asset missing")
         lastError = error
     }
 
@@ -197,10 +226,11 @@ class SoundManager: NSObject, ObservableObject, NSSoundDelegate {
             player.prepareToPlay()
             audioPlayer = player
             lastError = nil
-            logger.info("Successfully loaded audio from: \(url.lastPathComponent)")
+            logger.info("Ambient audio loaded")
         } catch {
             let audioError = AudioError.loadFailed(error)
-            logger.error("Failed to load audio: \(audioError.localizedDescription)")
+            // Keep diagnostics generic: no file paths or raw system error strings.
+            logger.error("Ambient audio failed to decode")
             lastError = audioError
         }
     }
@@ -246,9 +276,14 @@ class SoundManager: NSObject, ObservableObject, NSSoundDelegate {
 
         lastError = nil
         isPlaying = true
+        startAmbientFadeIn()
+    }
 
-        // Gradually increase volume over about 2 seconds. Read the target each
-        // tick so changing the volume cannot leave a stale fade running.
+    /// Shared guarded fade-in used by normal start and route recovery. Reads the
+    /// target each tick so changing the volume cannot leave a stale fade running.
+    private func startAmbientFadeIn() {
+        fadeInTimer?.invalidate()
+        fadeInTimer = nil
         fadeInTimer = Timer.scheduledCommonTimer(withTimeInterval: 0.05, tolerance: 0.01, repeats: true) { [weak self] timer in
             guard let self = self, let player = self.audioPlayer else {
                 timer.invalidate()

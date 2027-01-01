@@ -43,7 +43,7 @@ INSTALLER_SIGN_IDENTITY="3rd Party Mac Developer Installer: Pablo Alvarado (${TE
 
 PROFILE_PLIST="$(mktemp)"
 cleanup() {
-    rm -f "$PROFILE_PLIST"
+    rm -f "$PROFILE_PLIST" "${PROFILE_PLIST}.entitlements"
 }
 trap cleanup EXIT
 
@@ -100,6 +100,46 @@ fi
 if /usr/libexec/PlistBuddy -c "Print :ProvisionedDevices" "$PROFILE_PLIST" >/dev/null 2>&1; then
     echo "❌ ${PROVISION_PROFILE} is a development profile (it lists devices)."
     echo "   Download the Mac App Store distribution profile instead."
+    exit 1
+fi
+
+# Dates, platform, profile class and entitlement shape. Expired/foreign profiles
+# must fail here, before a two-architecture build or Transporter upload.
+if ! python3 - "$PROFILE_PLIST" "${TEAM_ID}.${BUNDLE_ID}" "$TEAM_ID" <<'PY'
+import datetime, plistlib, sys
+with open(sys.argv[1], "rb") as fh:
+    p = plistlib.load(fh)
+expected_app_id = sys.argv[2]
+expected_team = sys.argv[3]
+errors = []
+exp = p.get("ExpirationDate")
+if not isinstance(exp, datetime.datetime):
+    errors.append("profile has no ExpirationDate")
+else:
+    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    if exp.tzinfo is not None:
+        exp = exp.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    if exp <= now:
+        errors.append(f"profile expired at {exp.isoformat()}Z")
+platform = p.get("Platform") or []
+if platform and "OSX" not in platform:
+    errors.append(f"profile platform is {platform}, expected OSX")
+if p.get("ProvisionedDevices"):
+    errors.append("profile lists ProvisionedDevices (development class)")
+ent = p.get("Entitlements") or {}
+if ent.get("com.apple.application-identifier") != expected_app_id:
+    errors.append("profile app identifier mismatch")
+if ent.get("com.apple.developer.team-identifier") not in (None, expected_team):
+    errors.append("profile team identifier mismatch")
+if ent.get("get-task-allow"):
+    errors.append("profile allows get-task-allow")
+for e in errors:
+    print("❌ " + e, file=sys.stderr)
+sys.exit(1 if errors else 0)
+PY
+then
+    echo "❌ ${PROVISION_PROFILE} failed date/platform/class validation."
+    echo "   In Certificates, Identifiers & Profiles confirm the profile is active and not expired."
     exit 1
 fi
 
@@ -200,11 +240,29 @@ codesign --force --timestamp \
     "$APP_BUNDLE"
 codesign --verify --strict --verbose=2 "$APP_BUNDLE"
 
-SIGNED_ENTITLEMENTS=$(codesign -d --entitlements - "$APP_BUNDLE" 2>/dev/null)
-if [[ "$SIGNED_ENTITLEMENTS" != *"${TEAM_ID}.${BUNDLE_ID}"* ]]; then
-    echo "❌ Signed entitlements are missing com.apple.application-identifier"
+codesign -d --entitlements :- "$APP_BUNDLE" > "${PROFILE_PLIST}.entitlements" 2>/dev/null || true
+if ! python3 - "${PROFILE_PLIST}.entitlements" "${TEAM_ID}.${BUNDLE_ID}" "$TEAM_ID" <<'PY'
+import plistlib, sys
+try:
+    with open(sys.argv[1], "rb") as fh:
+        ent = plistlib.load(fh)
+except Exception as exc:
+    print(f"❌ Signed entitlements could not be parsed: {exc}", file=sys.stderr)
+    sys.exit(1)
+expected = {
+    "com.apple.application-identifier": sys.argv[2],
+    "com.apple.developer.team-identifier": sys.argv[3],
+    "com.apple.security.app-sandbox": True,
+}
+if ent != expected:
+    print(f"❌ Signed entitlements do not match the allowed MAS set: {sorted(ent.keys())}", file=sys.stderr)
+    sys.exit(1)
+PY
+then
+    rm -f "${PROFILE_PLIST}.entitlements"
     exit 1
 fi
+rm -f "${PROFILE_PLIST}.entitlements"
 
 echo "📦 Building installer package..."
 mkdir -p "$DIST_DIR"

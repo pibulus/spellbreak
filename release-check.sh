@@ -80,6 +80,42 @@ else
     fail "LSUIElement is not enabled"
 fi
 
+BUILT_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP_BUNDLE}/Contents/Info.plist" 2>/dev/null || true)
+if [[ "$BUILT_VERSION" == "$VERSION" ]]; then
+    pass "App CFBundleShortVersionString matches source ($VERSION)"
+else
+    fail "App version '${BUILT_VERSION}' does not match source '${VERSION}'"
+fi
+
+# Direct build must be sandbox-only: no network, microphone, or debug grants.
+ENTITLEMENTS_OUT=$(codesign -d --entitlements :- "$APP_BUNDLE" 2>/dev/null || true)
+if printf '%s' "$ENTITLEMENTS_OUT" | grep -q "com.apple.security.app-sandbox" && \
+   ! printf '%s' "$ENTITLEMENTS_OUT" | grep -Eq "com.apple.security.(network|device.microphone|get-task-allow)"; then
+    pass "Direct entitlements are sandbox-only (no network, microphone, or debug grants)"
+else
+    fail "Direct entitlements carry unexpected grants"
+fi
+
+# Negative per-slice gate: Direct binary must contain no StoreKit linkage or
+# App Store trial/purchase strings (-DAPP_STORE must not be active).
+DIRECT_BIN="${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
+DIRECT_CLEAN=1
+for direct_arch in arm64 x86_64; do
+    if otool -arch "$direct_arch" -L "$DIRECT_BIN" 2>/dev/null \
+        | grep -q "StoreKit"; then DIRECT_CLEAN=0; fi
+    if nm -arch "$direct_arch" -u "$DIRECT_BIN" 2>/dev/null \
+        | grep -q "StoreKit"; then DIRECT_CLEAN=0; fi
+    if strings -arch "$direct_arch" -a "$DIRECT_BIN" 2>/dev/null \
+        | grep -Eq 'StoreKit|com\.pabloalvarado\.spellbreak\.(trial|unlock)|SPELLBREAK_TRIAL_SECONDS|Try Free for 7 Days|Restore Purchase'; then
+        DIRECT_CLEAN=0
+    fi
+done
+if [[ "$DIRECT_CLEAN" == "1" ]]; then
+    pass "Direct binary (arm64 + x86_64) is free of StoreKit and trial/purchase strings"
+else
+    fail "Direct binary still links StoreKit or carries App Store purchase strings"
+fi
+
 if [[ -f "${APP_BUNDLE}/Contents/Resources/AppIcon.icns" ]]; then
     pass "App icon is bundled"
 else
@@ -157,6 +193,12 @@ if [[ -f "$DMG_PATH" ]]; then
         else
             fail "Packaged executable, version or ambient track differs from the built app"
         fi
+        INNER_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${INNER_APP}/Contents/Info.plist" 2>/dev/null || true)
+        if [[ "$INNER_VERSION" == "$VERSION" ]]; then
+            pass "Packaged app version is ${VERSION}"
+        else
+            fail "Packaged app version '${INNER_VERSION}' is not '${VERSION}'"
+        fi
         if xcrun stapler validate "$INNER_APP" >"$CHECK_TMP/stapler-inner.log" 2>&1 && \
             codesign --verify --strict "$INNER_APP" >"$CHECK_TMP/codesign-inner.log" 2>&1 && \
             spctl -a -vvv -t execute "$INNER_APP" >"$CHECK_TMP/spctl-inner.log" 2>&1; then
@@ -181,6 +223,17 @@ if [[ -f "$DMG_PATH" ]]; then
         else
             fail "dmg-doctor rejected $DMG_PATH"
         fi
+    else
+        fail "dmg-doctor unavailable — cannot verify the DMG"
+    fi
+
+    # Both Direct distribution names must exist, be byte-identical, and the stable
+    # alias must not silently point at an older notarized release.
+    STABLE_PATH="dist/${APP_NAME}.dmg"
+    if [[ -f "$STABLE_PATH" ]] && cmp -s "$DMG_PATH" "$STABLE_PATH"; then
+        pass "Local stable alias dist/${APP_NAME}.dmg is byte-identical to ${DMG_PATH}"
+    else
+        fail "Local stable alias dist/${APP_NAME}.dmg is missing or differs from ${DMG_PATH}"
     fi
 fi
 

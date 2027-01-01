@@ -14,22 +14,35 @@ import IOKit.pwr_mgt
 
 // MARK: - Clamped Timing Bounds
 enum SpellbreakLimits {
+    static let durationOptions: [Double] = [10, 15, 20, 30, 60, 90, 120, 180]
+    static let intervalOptions: [Double] = [15, 20, 25, 30, 45, 60, 90, 120, 180]
+
     static let durationRange: ClosedRange<Double> = 10...180
     static let defaultDurationSec: Double = 20
 
     static let intervalRange: ClosedRange<Double> = 15...180
     static let defaultIntervalMin: Double = 20
 
-    /// Guards against corrupt or hand-edited UserDefaults (`defaults write` NaN, 0, or 999999)
-    /// so Lock mode can never trap a screen for hours and Int casts never overflow.
+    /// Snaps corrupt or hand-edited UserDefaults (`defaults write` NaN, ±infinity, 1e100,
+    /// zero, negative, or off-grid values like 22.5) to the nearest supported slider
+    /// option. Shared by the engine, labels, slider and accessibility so every surface
+    /// agrees on one finite value and no Int cast can trap.
+    static func nearestSupported(_ raw: Double, options: [Double], fallback: Double) -> Double {
+        let fallbackOption = options.first(where: { $0 == fallback }) ?? options.first ?? fallback
+        guard let lowest = options.first, let highest = options.last else { return fallbackOption }
+        guard raw.isFinite, raw > 0 else { return fallbackOption }
+        // Bound first so huge finite values (e.g. 1e100) can't tie every option's
+        // distance in floating point and snap to the wrong end.
+        let bounded = min(max(raw, lowest), highest)
+        return options.min { abs($0 - bounded) < abs($1 - bounded) } ?? fallbackOption
+    }
+
     static func clampDuration(_ raw: Double) -> Double {
-        guard raw.isFinite, raw > 0 else { return defaultDurationSec }
-        return min(max(raw, durationRange.lowerBound), durationRange.upperBound)
+        nearestSupported(raw, options: durationOptions, fallback: defaultDurationSec)
     }
 
     static func clampInterval(_ raw: Double) -> Double {
-        guard raw.isFinite, raw > 0 else { return defaultIntervalMin }
-        return min(max(raw, intervalRange.lowerBound), intervalRange.upperBound)
+        nearestSupported(raw, options: intervalOptions, fallback: defaultIntervalMin)
     }
 }
 
@@ -160,10 +173,60 @@ enum ScreenBusy {
         let notchTopInset: CGFloat
     }
 
+    /// Why a break is being held. Confirmed live calls, microphone use and dedicated
+    /// fullscreen spaces stay protected; heuristic/ambiguous signals are bounded and
+    /// surfaced so the menu can say what the timer is waiting for.
+    enum BusyReason: Equatable {
+        case fullscreen
+        case microphone
+        case callOrShare
+        case watchedVideo
+        case ambiguous
+
+        /// Short physical reason shown in the menu. Never an app name or assertion text.
+        var label: String {
+            switch self {
+            case .fullscreen: return "full screen"
+            case .microphone: return "audio input"
+            case .callOrShare: return "call or share"
+            case .watchedVideo: return "watched video"
+            case .ambiguous: return "unknown activity"
+            }
+        }
+    }
+
+    struct BusyCheck: Equatable {
+        let busy: Bool
+        let reason: BusyReason?
+        let isAmbiguous: Bool
+
+        static let clear = BusyCheck(busy: false, reason: nil, isAmbiguous: false)
+    }
+
+    /// Tri-state detector: unknown (nil) is kept distinct from a confirmed clear
+    /// read so a failed system query never becomes a silent indefinite hold.
     static func isBusy() -> Bool {
-        return aFullscreenAppIsRunning()
-            || isMicrophoneInUse()
-            || isScreenRecordingOrWatchedVideoActive()
+        check().busy
+    }
+
+    static func check() -> BusyCheck {
+        let fullscreen = fullscreenCheck()
+        if fullscreen == true {
+            return BusyCheck(busy: true, reason: .fullscreen, isAmbiguous: false)
+        }
+        let mic = microphoneCheck()
+        if mic == true {
+            return BusyCheck(busy: true, reason: .microphone, isAmbiguous: false)
+        }
+        let assertions = screenRecordingOrWatchedVideoCheck()
+        if assertions.busy {
+            return BusyCheck(busy: true, reason: assertions.reason ?? .callOrShare, isAmbiguous: assertions.reason == .watchedVideo)
+        }
+        let unknown = fullscreen == nil || mic == nil || assertions.failed
+        if unknown {
+            return BusyCheck(busy: false, reason: .ambiguous, isAmbiguous: true)
+        }
+        return .clear
     }
 
     /// Seconds since the last keyboard, mouse or trackpad event, system-wide. Quartz
@@ -233,6 +296,23 @@ enum ScreenBusy {
         return isCaptureOrCall || handsOffInput
     }
 
+    /// Pure classifier: does this assertion identify a call/share/recorder (confirmed,
+    /// protected indefinitely) or merely hands-off playback (bounded heuristic)?
+    static func busyAssertionReason(
+        processName: String,
+        reason: String,
+        handsOffInput: Bool
+    ) -> BusyReason? {
+        guard isBusyAssertion(processName: processName, reason: reason, handsOffInput: handsOffInput) else {
+            return nil
+        }
+        let proc = processName.lowercased()
+        let lowerReason = reason.lowercased()
+        let isCaptureOrCall = captureProcessMarkers.contains { proc.contains($0) }
+            || captureReasonMarkers.contains { lowerReason.contains($0) }
+        return isCaptureOrCall ? .callOrShare : .watchedVideo
+    }
+
     /// Pure evaluator for CoreAudio input devices: returns true only for dedicated
     /// physical audio inputs (e.g. Built-in Mic, iPhone Continuity Mic, AirPods HFP
     /// input, standalone USB mics). Skips virtual/loopback routers (BlackHole, eqMac,
@@ -268,12 +348,17 @@ enum ScreenBusy {
     /// holds breaks when the user is watching (hands off mouse + keyboard for 15s+)
     /// without getting tricked by stay-awake tools or active browsing next to a video.
     static func isScreenRecordingOrWatchedVideoActive() -> Bool {
+        screenRecordingOrWatchedVideoCheck().busy
+    }
+
+    static func screenRecordingOrWatchedVideoCheck() -> (busy: Bool, reason: BusyReason?, failed: Bool) {
         var rawAssertions: Unmanaged<CFDictionary>?
         guard IOPMCopyAssertionsByProcess(&rawAssertions) == kIOReturnSuccess,
               let byPid = rawAssertions?.takeRetainedValue() as? [NSNumber: [[String: Any]]]
-        else { return false }
+        else { return (false, nil, true) }
 
         let handsOffInput = secondsSinceLastInput() >= 15
+        var watchedVideo = false
 
         for (_, list) in byPid {
             for entry in list {
@@ -286,12 +371,15 @@ enum ScreenBusy {
 
                 let proc = (entry["Process Name"] as? String) ?? ""
                 let reason = (entry["AssertName"] as? String) ?? ""
-                if isBusyAssertion(processName: proc, reason: reason, handsOffInput: handsOffInput) {
-                    return true
+                if let classified = busyAssertionReason(processName: proc, reason: reason, handsOffInput: handsOffInput) {
+                    if classified == .callOrShare {
+                        return (true, .callOrShare, false)
+                    }
+                    watchedVideo = true
                 }
             }
         }
-        return false
+        return (watchedVideo, watchedVideo ? .watchedVideo : nil, false)
     }
 
     /// Is something keeping the display awake — a playing video, a call? It's how
@@ -309,13 +397,18 @@ enum ScreenBusy {
     }
 
     static func aFullscreenAppIsRunning() -> Bool {
+        fullscreenCheck() == true
+    }
+
+    /// nil means the window list could not be read (unknown), not a confirmed clear.
+    static func fullscreenCheck() -> Bool? {
         // Query WITHOUT .excludeDesktopElements so we can distinguish a maximized window
         // on a regular Desktop Space (where Finder's desktop window is on-screen) from a
         // dedicated macOS Full Screen Space on a notched MacBook (where the window sits
         // below safeAreaInsets.top AND Finder's desktop is NOT on-screen for that display).
         let options: CGWindowListOption = [.optionOnScreenOnly]
         guard let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
-            return false
+            return nil
         }
 
         let screens = NSScreen.screens
@@ -418,6 +511,12 @@ enum ScreenBusy {
     /// while skipping virtual/loopback routers (BlackHole, eqMac, Aggregate) and
     /// full-duplex audio interfaces (where DeviceIsRunningSomewhere fires on playback).
     static func isMicrophoneInUse() -> Bool {
+        microphoneCheck() == true
+    }
+
+    /// nil means at least one read failed and no active microphone was confirmed, so
+    /// the result is unknown rather than a confirmed clear.
+    static func microphoneCheck() -> Bool? {
         var devicesAddress = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDevices,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -431,7 +530,7 @@ enum ScreenBusy {
             nil,
             &dataSize
         ) == noErr, dataSize > 0 else {
-            return false
+            return nil
         }
 
         let count = Int(dataSize) / MemoryLayout<AudioObjectID>.size
@@ -444,9 +543,10 @@ enum ScreenBusy {
             &dataSize,
             &deviceIDs
         ) == noErr else {
-            return false
+            return nil
         }
 
+        var readFailed = false
         for deviceID in deviceIDs where deviceID != AudioObjectID(kAudioObjectUnknown) {
             var inputStreamsAddr = AudioObjectPropertyAddress(
                 mSelector: kAudioDevicePropertyStreams,
@@ -465,7 +565,12 @@ enum ScreenBusy {
                 mElement: kAudioObjectPropertyElementMain
             )
             var outputStreamSize: UInt32 = 0
-            _ = AudioObjectGetPropertyDataSize(deviceID, &outputStreamsAddr, 0, nil, &outputStreamSize)
+            let outputSizeStatus = AudioObjectGetPropertyDataSize(deviceID, &outputStreamsAddr, 0, nil, &outputStreamSize)
+            guard outputSizeStatus == noErr else {
+                // Without the output stream count a duplex interface can't be ruled out.
+                readFailed = true
+                continue
+            }
 
             var transportType: UInt32 = kAudioDeviceTransportTypeUnknown
             var transportSize = UInt32(MemoryLayout<UInt32>.size)
@@ -509,12 +614,14 @@ enum ScreenBusy {
                 mScope: kAudioObjectPropertyScopeGlobal,
                 mElement: kAudioObjectPropertyElementMain
             )
-            if AudioObjectGetPropertyData(deviceID, &runningAddr, 0, nil, &runningSize, &isRunning) == noErr,
-               isRunning != 0 {
-                return true
+            let runningStatus = AudioObjectGetPropertyData(deviceID, &runningAddr, 0, nil, &runningSize, &isRunning)
+            if runningStatus == noErr {
+                if isRunning != 0 { return true }
+            } else {
+                readFailed = true
             }
         }
 
-        return false
+        return readFailed ? nil : false
     }
 }

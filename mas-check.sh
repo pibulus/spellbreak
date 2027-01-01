@@ -149,10 +149,46 @@ if [[ -f "$EMBEDDED_PROFILE" ]]; then
     PROFILE_PLIST="${CHECK_TMP}/profile.plist"
     security cms -D -i "$EMBEDDED_PROFILE" > "$PROFILE_PLIST"
     PROF_APP_ID=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.application-identifier" "$PROFILE_PLIST" 2>/dev/null || true)
-    if [[ "$PROF_APP_ID" == "${TEAM_ID}.${BUNDLE_ID}" ]] && ! /usr/libexec/PlistBuddy -c "Print :ProvisionedDevices" "$PROFILE_PLIST" >/dev/null 2>&1; then
-        pass "embedded.provisionprofile is a Mac App Store distribution profile for ${PROF_APP_ID}"
+    PROFILE_OK=1
+    PROFILE_VALIDATION=$(python3 - "$PROFILE_PLIST" "${TEAM_ID}.${BUNDLE_ID}" "$TEAM_ID" <<'PY'
+import datetime, plistlib, sys
+with open(sys.argv[1], "rb") as fh:
+    p = plistlib.load(fh)
+expected_app_id = sys.argv[2]
+expected_team = sys.argv[3]
+errors = []
+exp = p.get("ExpirationDate")
+exp_text = "missing"
+if not isinstance(exp, datetime.datetime):
+    errors.append("profile has no ExpirationDate")
+else:
+    exp_utc = exp
+    if exp_utc.tzinfo is not None:
+        exp_utc = exp_utc.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    exp_text = exp_utc.strftime("%Y-%m-%d %H:%M UTC")
+    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    if exp_utc <= now:
+        errors.append(f"profile expired at {exp_text}")
+platform = p.get("Platform") or []
+if platform and "OSX" not in platform:
+    errors.append(f"profile platform is {platform}, expected OSX")
+if p.get("ProvisionedDevices"):
+    errors.append("profile lists ProvisionedDevices (development class)")
+ent = p.get("Entitlements") or {}
+if ent.get("com.apple.application-identifier") != expected_app_id:
+    errors.append("profile app identifier mismatch")
+if ent.get("com.apple.developer.team-identifier") not in (None, expected_team):
+    errors.append("profile team identifier mismatch")
+if ent.get("get-task-allow"):
+    errors.append("profile allows get-task-allow")
+print(" | ".join(errors) if errors else exp_text)
+sys.exit(1 if errors else 0)
+PY
+) || PROFILE_OK=0
+    if [[ "$PROFILE_OK" == "1" && "$PROF_APP_ID" == "${TEAM_ID}.${BUNDLE_ID}" ]]; then
+        pass "embedded.provisionprofile is a Mac App Store distribution profile for ${PROF_APP_ID} (expires ${PROFILE_VALIDATION})"
     else
-        fail "embedded.provisionprofile is invalid or lists ProvisionedDevices (${PROF_APP_ID})"
+        fail "embedded.provisionprofile invalid: ${PROFILE_VALIDATION:-app id ${PROF_APP_ID}}"
     fi
 
     codesign -d --extract-certificates="$CHECK_TMP/codesign_cert_" "$APP_BUNDLE" >/dev/null 2>&1 || true
@@ -185,13 +221,25 @@ else
     sed 's/^/   /' "$CHECK_TMP/codesign.log"
 fi
 
-ENTITLEMENTS_XML=$(codesign -d --entitlements :- "$APP_BUNDLE" 2>/dev/null || true)
-if echo "$ENTITLEMENTS_XML" | grep -q "com.apple.security.app-sandbox" && \
-   echo "$ENTITLEMENTS_XML" | grep -q "${TEAM_ID}.${BUNDLE_ID}" && \
-   ! echo "$ENTITLEMENTS_XML" | grep -q "get-task-allow"; then
-    pass "MAS entitlements carry App Sandbox + ${TEAM_ID}.${BUNDLE_ID} with no debug flags"
+codesign -d --entitlements :- "$APP_BUNDLE" > "$CHECK_TMP/entitlements.plist" 2>/dev/null || true
+if python3 - "$CHECK_TMP/entitlements.plist" "${TEAM_ID}.${BUNDLE_ID}" "$TEAM_ID" <<'PY'
+import plistlib, sys
+try:
+    with open(sys.argv[1], "rb") as fh:
+        ent = plistlib.load(fh)
+except Exception:
+    sys.exit(1)
+expected = {
+    "com.apple.application-identifier": sys.argv[2],
+    "com.apple.developer.team-identifier": sys.argv[3],
+    "com.apple.security.app-sandbox": True,
+}
+sys.exit(0 if ent == expected else 1)
+PY
+then
+    pass "MAS entitlements match the exact allowed set: App Sandbox + app/team IDs, no debug or extra grants"
 else
-    fail "MAS entitlements invalid or contain get-task-allow"
+    fail "MAS entitlements differ from the allowed set or contain extra grants"
 fi
 
 # 8. StoreKit compiled in & external purchase links excluded (Guideline 3.1.1 / 2.4.5(iv))
@@ -222,13 +270,38 @@ if [[ -f "$PKG_PATH" ]]; then
     EXPAND_DIR="${CHECK_TMP}/expanded-pkg"
     if pkgutil --expand-full "$PKG_PATH" "$EXPAND_DIR" >/dev/null 2>&1; then
         PKG_APP=$(find "$EXPAND_DIR" -maxdepth 3 -name "${APP_NAME}.app" -type d | head -n 1)
-        if [[ -n "$PKG_APP" ]] && \
-           cmp -s "${PKG_APP}/Contents/MacOS/${APP_NAME}" "$APP_BINARY" && \
-           cmp -s "${PKG_APP}/Contents/Info.plist" "$APP_PLIST" && \
-           cmp -s "${PKG_APP}/Contents/Resources/Assets.car" "${RESOURCES_DIR}/Assets.car"; then
-            pass "Unpacked .pkg payload matches staged MAS app bundle byte-for-byte"
+        if [[ -n "$PKG_APP" ]] && diff -qr "$APP_BUNDLE" "$PKG_APP" >/dev/null 2>&1; then
+            pass "Unpacked .pkg payload matches staged MAS app bundle (all files)"
         else
             fail "Unpacked .pkg payload differs from staged MAS app bundle"
+        fi
+        if [[ -n "$PKG_APP" ]] && codesign --verify --strict "$PKG_APP" >/dev/null 2>&1; then
+            pass "Unpacked .pkg app verifies strictly with its embedded signature"
+        else
+            fail "Unpacked .pkg app fails strict signature verification"
+        fi
+        PKG_PKGINFO=$(find "$EXPAND_DIR" -maxdepth 3 -name PackageInfo -type f | head -n 1)
+        if [[ -n "$PKG_PKGINFO" ]] && PKG_PKGINFO="$PKG_PKGINFO" EXPECTED_ID="${TEAM_ID}.${BUNDLE_ID}" EXPECTED_VERSION="$VERSION" python3 - <<'PY'
+import os, sys
+import xml.etree.ElementTree as ET
+root = ET.parse(os.environ["PKG_PKGINFO"]).getroot()
+ok = True
+if root.tag != "pkg-info":
+    ok = False
+if root.attrib.get("install-location") != "/Applications":
+    ok = False
+ident = root.attrib.get("identifier", "")
+expected = os.environ["EXPECTED_ID"]
+if ident not in (expected, expected.split(".")[-1]) and not expected.endswith(ident):
+    ok = False
+if root.attrib.get("version") != os.environ["EXPECTED_VERSION"]:
+    ok = False
+sys.exit(0 if ok else 1)
+PY
+        then
+            pass "PackageInfo installs to /Applications with matching identifier and version"
+        else
+            fail "PackageInfo install-location, identifier, or version does not match"
         fi
     else
         fail "pkgutil --expand-full failed on ${PKG_PATH}"

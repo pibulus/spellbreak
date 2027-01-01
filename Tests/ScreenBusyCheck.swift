@@ -24,6 +24,12 @@ struct ScreenBusyCheck {
         precondition(SpellbreakLimits.clampInterval(.infinity) == 20)
         precondition(SpellbreakLimits.clampInterval(2) == 15)
         precondition(SpellbreakLimits.clampInterval(500) == 180)
+        // Corrupt/extreme finite values snap to a supported option (finite, safe Int).
+        precondition(SpellbreakLimits.clampDuration(1e100) == 180)
+        precondition(SpellbreakLimits.clampInterval(1e100) == 180)
+        precondition(SpellbreakLimits.clampDuration(-0.0) == 20)
+        precondition(SpellbreakLimits.clampInterval(22) == 20)
+        precondition(SpellbreakLimits.clampInterval(24) == 25)
         precondition(TimeInterval.nan.mmss == "0:00")
         precondition(TimeInterval(-10).mmss == "0:00")
         precondition(TimeInterval(425).mmss == "7:05")
@@ -79,6 +85,10 @@ struct ScreenBusyCheck {
         precondition(!ScreenBusy.isBusyAssertion(processName: "IINA", reason: "Playing video", handsOffInput: false))
         precondition(ScreenBusy.isBusyAssertion(processName: "IINA", reason: "Playing video", handsOffInput: true))
         precondition(!ScreenBusy.isBusyAssertion(processName: "Ableton Live", reason: "Audio engine", handsOffInput: false))
+        precondition(ScreenBusy.busyAssertionReason(processName: "caffeinate", reason: "Keep awake", handsOffInput: true) == nil)
+        precondition(ScreenBusy.busyAssertionReason(processName: "zoom.us", reason: "Active session", handsOffInput: false) == .callOrShare)
+        precondition(ScreenBusy.busyAssertionReason(processName: "IINA", reason: "Playing video", handsOffInput: true) == .watchedVideo)
+        precondition(ScreenBusy.busyAssertionReason(processName: "IINA", reason: "Playing video", handsOffInput: false) == nil)
         print("ok: display-sleep assertions hold calls/recorders/watched video without false holds on stay-awake apps")
 
         // 0d. Audio input classification: dedicated physical mics inspected; virtual/loopback routers

@@ -42,7 +42,6 @@ final class BreakCountdownWindowController: NSWindowController {
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: BreakCountdownView().environmentObject(appState))
-        window.contentView?.setAccessibilityElement(false)
 
         super.init(window: window)
     }
@@ -68,6 +67,7 @@ struct BreakCountdownView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var pulse = false
     @State private var appeared = false
+    @State private var announcementWork: DispatchWorkItem?
 
     private var secondsLeft: Int {
         guard appState.timeRemaining.isFinite else { return 0 }
@@ -134,11 +134,37 @@ struct BreakCountdownView: View {
             withAnimation(.easeOut(duration: reduceMotion ? 0.2 : 0.55)) {
                 appeared = true
             }
+            announceCountdownOnce()
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
                 pulse = true
             }
         }
-        .accessibilityHidden(true)
+        .onDisappear {
+            // Hidden early (busy, pause, break starting): cancel the pending warning.
+            announcementWork?.cancel()
+            announcementWork = nil
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Break countdown")
+        .accessibilityValue("Break in \(secondsLeft) \(secondsLeft == 1 ? "second" : "seconds")")
+    }
+
+    /// One spoken preflight notice per visible countdown (never per-second chatter),
+    /// so VoiceOver users get advance warning especially when Lock mode removes skip.
+    private func announceCountdownOnce() {
+        announcementWork?.cancel()
+        let work = DispatchWorkItem {
+            NSAccessibility.post(
+                element: NSApp as Any,
+                notification: .announcementRequested,
+                userInfo: [
+                    .announcement: "Break in \(secondsLeft) seconds.",
+                    .priority: NSAccessibilityPriorityLevel.high.rawValue
+                ]
+            )
+        }
+        announcementWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
     }
 }

@@ -2,7 +2,7 @@ Spellbreak: a full-screen Mac break timer for time-blind workdays
 
 I lose track of time when coding or staring at a screen, and corner notifications stop registering after a couple of days. Any break app I can dismiss or pause indefinitely with one twitch click ends up turned off for a week.
 
-I built Spellbreak in Melbourne to be calm but hard to ignore. Every 20 minutes (configurable from 15 minutes to 3 hours), it gives a 15-second heads-up pill, then covers every display for 20 seconds (configurable from 10 seconds to 3 minutes). The message lands on the screen with the pointer and the other displays dim to match.
+I built Spellbreak in Melbourne to be calm but hard to ignore. Every 20 minutes (configurable from 15 minutes to 3 hours), a scheduled break gives a 15-second heads-up pill, then covers every display for 20 seconds (configurable from 10 seconds to 3 minutes). The message lands on the screen with the pointer and the other displays dim to match.
 
 A few details on how it behaves:
 - Leaving early takes a 2 to 3 second hold. Turning on Lock mode removes the skip control so the break runs its clock.

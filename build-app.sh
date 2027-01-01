@@ -12,17 +12,27 @@ INFO_PLIST="Sources/Spellbreak/Resources/Info.plist"
 SOUNDS_DIR="Sources/Spellbreak/Resources/Sounds"
 ASSETS_CATALOG="Sources/Spellbreak/Resources/Assets.xcassets"
 ICONSET_SOURCE="${ASSETS_CATALOG}/AppIcon.appiconset"
-# SPELLBREAK_APP_STORE=1 (set by build-mas.sh) compiles in the App Store unlock
-# (Store.swift, -DAPP_STORE). Website builds leave it out and are never locked.
-# Separate scratch dirs so the two never reuse each other's objects.
+# SPELLBREAK_APP_STORE=1 (set only by build-mas.sh) compiles in the App Store unlock
+# (Store.swift, -DAPP_STORE). Everything else is an explicit Direct build: the
+# website build is always unlocked and never links StoreKit. Separate scratch dirs
+# (including per-output BUILD_ROOT for signed lanes) so modes never reuse objects.
+APP_STORE_MODE="${SPELLBREAK_APP_STORE:-0}"
+if [[ "$APP_STORE_MODE" != "0" && "$APP_STORE_MODE" != "1" ]]; then
+    echo "❌ SPELLBREAK_APP_STORE must be 0 (Direct) or 1 (App Store), got: ${APP_STORE_MODE}" >&2
+    exit 2
+fi
 SWIFT_FLAGS=""
 SCRATCH_SUFFIX=""
-if [[ "${SPELLBREAK_APP_STORE:-0}" == "1" ]]; then
+if [[ "$APP_STORE_MODE" == "1" ]]; then
     SWIFT_FLAGS="-Xswiftc -DAPP_STORE"
     SCRATCH_SUFFIX="-appstore"
 fi
-ARM64_SCRATCH=".build-arm64${SCRATCH_SUFFIX}"
-X86_SCRATCH=".build-x86_64${SCRATCH_SUFFIX}"
+SCRATCH_ROOT_SUFFIX=""
+if [[ "${BUILD_ROOT:-build}" != "build" && "${BUILD_ROOT:-build}" != "build-mas" ]]; then
+    SCRATCH_ROOT_SUFFIX="-$(echo "${BUILD_ROOT}" | tr -c 'A-Za-z0-9' '_')"
+fi
+ARM64_SCRATCH=".build-arm64${SCRATCH_SUFFIX}${SCRATCH_ROOT_SUFFIX}"
+X86_SCRATCH=".build-x86_64${SCRATCH_SUFFIX}${SCRATCH_ROOT_SUFFIX}"
 UNIVERSAL_BINARY="/tmp/${APP_NAME}-universal-$$"
 
 SIGN_IDENTITY=""
@@ -183,19 +193,31 @@ xattr -cr "$APP_BUNDLE" >/dev/null 2>&1 || true
 
 if [[ -n "$SIGN_IDENTITY" ]]; then
     echo "🔏 Signing app with: ${SIGN_IDENTITY}"
-    codesign --deep --force --verify --verbose \
-        --sign "$SIGN_IDENTITY" \
+    # Sign known executable components explicitly, then seal the bundle. No --deep:
+    # the bundle must contain exactly one executable and no nested code.
+    EXTRA_EXECUTABLES=$(find "${CONTENTS_DIR}" -type f -perm -111 ! -path "${MACOS_DIR}/${APP_NAME}" | wc -l | tr -d ' ')
+    if [[ "$EXTRA_EXECUTABLES" != "0" ]]; then
+        echo "❌ Unexpected nested executable(s) in bundle; refusing --deep signing shortcut." >&2
+        exit 1
+    fi
+    codesign --force --sign "$SIGN_IDENTITY" \
+        --entitlements Spellbreak.entitlements \
+        --options runtime \
+        --timestamp \
+        "${MACOS_DIR}/${APP_NAME}"
+    codesign --force --sign "$SIGN_IDENTITY" \
         --entitlements Spellbreak.entitlements \
         --options runtime \
         --timestamp \
         "$APP_BUNDLE"
-    codesign --verify --verbose "$APP_BUNDLE"
+    codesign --verify --strict --verbose "$APP_BUNDLE"
 else
     # Apple Silicon refuses to spawn unsigned arm64 code (errno 163). lipo strips
     # the linker's ad-hoc signature, so a universal build MUST be re-signed even
     # when no Developer ID is supplied.
     echo "🔏 Ad-hoc signing (no Developer ID supplied)"
-    codesign --force --deep --sign - "$APP_BUNDLE"
+    codesign --force --sign - "${MACOS_DIR}/${APP_NAME}"
+    codesign --force --sign - "$APP_BUNDLE"
     codesign --verify "$APP_BUNDLE"
     echo "⚠ Unsigned build ready (ad-hoc only — not distributable)"
 fi
