@@ -11,6 +11,7 @@
 //
 
 import AppKit
+import CoreAudio
 
 @main
 struct ScreenBusyCheck {
@@ -65,6 +66,34 @@ struct ScreenBusyCheck {
             exit(1)
         }
         print("ok: notched MacBook distinguishes maximized desktop window from Full Screen Space")
+
+        // 0c. Display-sleep assertion calibration: stay-awake tools ignored, muted calls/shares held,
+        // windowed video held only when hands-off
+        for sleeper in ["caffeinate", "Amphetamine", "Lungo", "Caffeine", "KeepingYouAwake", "Owly", "Theine", "Spellbreak"] {
+            precondition(!ScreenBusy.isBusyAssertion(processName: sleeper, reason: "Keep awake", handsOffInput: true))
+        }
+        for activeCallOrCapture in ["zoom.us", "CptHost", "Discord", "Slack", "FaceTime", "avconferenced", "WhatsApp", "Signal", "Gather", "OBS", "Screen Studio", "Keynote"] {
+            precondition(ScreenBusy.isBusyAssertion(processName: activeCallOrCapture, reason: "Active session", handsOffInput: false))
+        }
+        precondition(ScreenBusy.isBusyAssertion(processName: "Google Chrome", reason: "WebRTC has active PeerConnections", handsOffInput: false))
+        precondition(!ScreenBusy.isBusyAssertion(processName: "IINA", reason: "Playing video", handsOffInput: false))
+        precondition(ScreenBusy.isBusyAssertion(processName: "IINA", reason: "Playing video", handsOffInput: true))
+        precondition(!ScreenBusy.isBusyAssertion(processName: "Ableton Live", reason: "Audio engine", handsOffInput: false))
+        print("ok: display-sleep assertions hold calls/recorders/watched video without false holds on stay-awake apps")
+
+        // 0d. Audio input classification: dedicated physical mics inspected; virtual/loopback routers
+        // and full-duplex hardware audio interfaces skipped (so playback never halts breaks)
+        precondition(ScreenBusy.isVirtualOrLoopbackAudioDevice(transportType: kAudioDeviceTransportTypeVirtual, name: "BlackHole 2ch"))
+        precondition(ScreenBusy.isVirtualOrLoopbackAudioDevice(transportType: kAudioDeviceTransportTypeAggregate, name: "Multi-Output"))
+        precondition(ScreenBusy.isVirtualOrLoopbackAudioDevice(transportType: kAudioDeviceTransportTypeUnknown, name: "BlackHole 16ch"))
+        precondition(ScreenBusy.isVirtualOrLoopbackAudioDevice(transportType: kAudioDeviceTransportTypeUnknown, name: "eqMac"))
+        precondition(ScreenBusy.shouldInspectAudioInputDevice(inputStreamCount: 1, outputStreamCount: 0, transportType: kAudioDeviceTransportTypeBuiltIn, name: "MacBook Air Microphone"))
+        precondition(ScreenBusy.shouldInspectAudioInputDevice(inputStreamCount: 1, outputStreamCount: 0, transportType: kAudioDeviceTransportTypeUSB, name: "Shure MV7"))
+        precondition(ScreenBusy.shouldInspectAudioInputDevice(inputStreamCount: 1, outputStreamCount: 0, transportType: kAudioDeviceTransportTypeBluetooth, name: "AirPods Pro"))
+        precondition(!ScreenBusy.shouldInspectAudioInputDevice(inputStreamCount: 2, outputStreamCount: 2, transportType: kAudioDeviceTransportTypeUSB, name: "Scarlett 2i2 USB"))
+        precondition(!ScreenBusy.shouldInspectAudioInputDevice(inputStreamCount: 1, outputStreamCount: 0, transportType: kAudioDeviceTransportTypeVirtual, name: "BlackHole 2ch"))
+        precondition(!ScreenBusy.shouldInspectAudioInputDevice(inputStreamCount: 0, outputStreamCount: 2, transportType: kAudioDeviceTransportTypeBuiltIn, name: "MacBook Air Speakers"))
+        print("ok: dedicated physical mics inspected while virtual routers and full-duplex interfaces are skipped")
 
         guard let screen = NSScreen.main else {
             fputs("no screen available\n", stderr)

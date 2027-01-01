@@ -1,6 +1,6 @@
 {
-  "title": "Spellbreak · Break the screen trance on macOS",
-  "description": "A Mac menu bar break timer that washes every display in moving aurora light. Hold 2-3 seconds to leave early, or turn on Lock mode so the break runs its clock.",
-  "ogTitle": "Spellbreak · Full-screen aurora breaks for macOS",
-  "ogDescription": "Turn a chosen interval into a full-screen pause across every Mac display. Call-aware via Core Audio, zero network access, one-time purchase."
+  "description": "Full-screen break timer for macOS 13+. Built for hyperfocus and long coding sessions, with Lock mode, 30-minute pause auto-resume, and zero network access. A$19 once.",
+  "ogDescription": "A full-screen Mac break timer for time-blind workdays. Defaults to 20 seconds every 20 minutes, waits during calls and typing, and runs locally with no account. A$19 once.",
+  "ogTitle": "Spellbreak: Full-screen break timer for Mac",
+  "title": "Spellbreak | Full-screen break timer for Mac"
 }

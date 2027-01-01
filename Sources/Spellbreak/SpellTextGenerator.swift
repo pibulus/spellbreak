@@ -113,6 +113,13 @@ struct SpellTextGenerator {
         "The skips are piling up softly"
     ]
 
+    /// Break held off with repeated pauses before finally landing
+    private static let pausedNotices = [
+        "The clock got held back a bit",
+        "Borrowed time, finally returned",
+        "The trance held out as long as it could"
+    ]
+
     /// Hours since a break was actually taken
     private static let longStretchNotices = [
         "A long stretch under the glass",
@@ -130,11 +137,13 @@ struct SpellTextGenerator {
     private static func notices(
         breakCount: Int,
         skippedCount: Int,
-        lastBreakInterval: TimeInterval?
+        lastBreakInterval: TimeInterval?,
+        pausedCount: Int = 0
     ) -> [String] {
         if skippedCount >= 2 { return skippedNotices }
+        if pausedCount >= 2 { return pausedNotices }
         if let interval = lastBreakInterval, interval >= 2 * 60 * 60 { return longStretchNotices }
-        if breakCount >= 4 && skippedCount == 0 { return rhythmNotices }
+        if breakCount >= 4 && skippedCount == 0 && pausedCount == 0 { return rhythmNotices }
         return []
     }
 
@@ -242,7 +251,8 @@ struct SpellTextGenerator {
     static func generateMessage(
         breakCount: Int = 0,
         skippedCount: Int = 0,
-        lastBreakInterval: TimeInterval? = nil
+        lastBreakInterval: TimeInterval? = nil,
+        pausedCount: Int = 0
     ) -> String {
         let defaults = UserDefaults.standard
         var recent = defaults.stringArray(forKey: recentMessagesKey) ?? []
@@ -251,7 +261,8 @@ struct SpellTextGenerator {
         let noticing = notices(
             breakCount: breakCount,
             skippedCount: skippedCount,
-            lastBreakInterval: lastBreakInterval
+            lastBreakInterval: lastBreakInterval,
+            pausedCount: pausedCount
         ).filter { !recentNotices.contains($0) }
 
         let message: String

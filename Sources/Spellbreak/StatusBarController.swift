@@ -17,6 +17,7 @@ class StatusBarController: NSObject {
     private var cancellables = Set<AnyCancellable>()
     private var lastRenderedTooltip: String = ""
     private var lastRenderedDisabled: Bool?
+    private var lastRenderedSymbolName: String = ""
 
     override init() {
         super.init()
@@ -64,8 +65,18 @@ class StatusBarController: NSObject {
             .store(in: &cancellables)
 
         appState.$timeRemaining
+            .merge(with: appState.$pauseTimeRemaining)
             .sink { [weak self] _ in
                 self?.updateIcon()
+            }
+            .store(in: &cancellables)
+
+        appState.$showingOverlay
+            .removeDuplicates()
+            .sink { [weak self] showing in
+                if showing {
+                    self?.closePopover()
+                }
             }
             .store(in: &cancellables)
     }
@@ -92,6 +103,11 @@ class StatusBarController: NSObject {
             item.isEnabled = false
             contextMenu.addItem(item)
             contextMenu.addItem(NSMenuItem.separator())
+        } else if appState?.timerPaused == true {
+            let item = NSMenuItem(title: "Resumes in \((appState?.pauseTimeRemaining ?? 0).mmss)", action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            contextMenu.addItem(item)
+            contextMenu.addItem(NSMenuItem.separator())
         }
 
         // Break Now
@@ -99,16 +115,32 @@ class StatusBarController: NSObject {
         breakItem.target = self
         contextMenu.addItem(breakItem)
 
-        // Timer toggle
-        let timerTitle: String
-        if appState?.timerRunning == true {
-            timerTitle = "Pause"
+        // Pause requires holding in the popover (no instant right-click bypass);
+        // Resume and Start remain one-click actions.
+        if let appState, appState.timerRunning {
+            let pauseItem: NSMenuItem
+            if appState.isPauseLockedByLockMode {
+                pauseItem = NSMenuItem(title: "Pause (locked)", action: nil, keyEquivalent: "")
+                pauseItem.isEnabled = false
+            } else if appState.isPauseExhausted {
+                pauseItem = NSMenuItem(title: "Pause (break due)", action: nil, keyEquivalent: "")
+                pauseItem.isEnabled = false
+            } else {
+                let holdSec = max(1, Int(appState.requiredPauseHoldDuration.rounded()))
+                pauseItem = NSMenuItem(
+                    title: "Pause (hold \(holdSec)s)…",
+                    action: #selector(openPopoverFromMenu),
+                    keyEquivalent: ""
+                )
+                pauseItem.target = self
+            }
+            contextMenu.addItem(pauseItem)
         } else {
-            timerTitle = appState?.timerPaused == true ? "Resume" : "Start"
+            let timerTitle = appState?.timerPaused == true ? "Resume" : "Start"
+            let timerItem = NSMenuItem(title: timerTitle, action: #selector(resumeTimerFromMenu), keyEquivalent: "")
+            timerItem.target = self
+            contextMenu.addItem(timerItem)
         }
-        let timerItem = NSMenuItem(title: timerTitle, action: #selector(toggleTimer), keyEquivalent: "")
-        timerItem.target = self
-        contextMenu.addItem(timerItem)
 
         contextMenu.addItem(NSMenuItem.separator())
 
@@ -144,12 +176,18 @@ class StatusBarController: NSObject {
         if popover.isShown {
             popover.performClose(nil)
         } else {
-            let buttonWidth = button.bounds.width
-            let centerRect = NSRect(x: buttonWidth / 2, y: 0, width: 1, height: button.bounds.height)
-
-            popover.show(relativeTo: centerRect, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
+            showPopover(relativeTo: button)
         }
+    }
+
+    private func showPopover(relativeTo button: NSStatusBarButton) {
+        let buttonWidth = button.bounds.width
+        let centerRect = NSRect(x: buttonWidth / 2, y: 0, width: 1, height: button.bounds.height)
+
+        NSApp.activate(ignoringOtherApps: true)
+        popover.show(relativeTo: centerRect, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+        popover.contentViewController?.view.window?.makeFirstResponder(nil)
     }
 
     func closePopover() {
@@ -161,8 +199,16 @@ class StatusBarController: NSObject {
         appState?.triggerBreak()
     }
 
-    @objc private func toggleTimer() {
-        appState?.toggleTimer()
+    @objc private func openPopoverFromMenu() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let button = self.statusItem.button, !self.popover.isShown else { return }
+            self.statusItem.menu = nil
+            self.showPopover(relativeTo: button)
+        }
+    }
+
+    @objc private func resumeTimerFromMenu() {
+        appState?.resumeTimer()
         updateIcon(force: true)
     }
 
@@ -178,13 +224,16 @@ class StatusBarController: NSObject {
     func updateIcon(force: Bool = false) {
         guard let button = statusItem.button else { return }
         let timerRunning = appState?.timerRunning == true
+        let timerPaused = appState?.timerPaused == true
+        let nextSymbolName = timerPaused ? "moon.zzz" : "moon.stars"
 
-        if button.image == nil {
+        if button.image == nil || nextSymbolName != lastRenderedSymbolName {
             let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
-            let image = NSImage(systemSymbolName: "moon.stars", accessibilityDescription: "Spellbreak")?
+            let image = NSImage(systemSymbolName: nextSymbolName, accessibilityDescription: "Spellbreak")?
                 .withSymbolConfiguration(config)
             image?.isTemplate = true
             button.image = image
+            lastRenderedSymbolName = nextSymbolName
         }
 
         let nextDisabled = !timerRunning
@@ -207,7 +256,7 @@ class StatusBarController: NSObject {
         if appState.timerRunning {
             return "Spellbreak: \(appState.timeRemaining.mmss) until break"
         } else if appState.timerPaused {
-            return "Spellbreak: paused at \(appState.timeRemaining.mmss)"
+            return "Spellbreak: resumes in \(appState.pauseTimeRemaining.mmss)"
         } else {
             return "Spellbreak: timer off"
         }
@@ -219,7 +268,7 @@ class StatusBarController: NSObject {
         if appState.timerRunning {
             return "\(appState.timeRemaining.spokenDuration) until break"
         } else if appState.timerPaused {
-            return "Paused at \(appState.timeRemaining.spokenDuration)"
+            return "Paused, resumes in \(appState.pauseTimeRemaining.spokenDuration)"
         } else {
             return "Timer off"
         }

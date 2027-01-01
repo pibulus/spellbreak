@@ -1,16 +1,18 @@
 Hey,
 
-I lose track of time pretty badly. Coding, gaming, down a rabbit hole, and suddenly it's dark outside and I haven't eaten.
+I lose track of time when I am deep in code or staring at a screen, and by the time I look up it is dark and I have not moved. Corner notifications stop working on me within days, and any break app I can dismiss or pause forever with one click ends up disabled.
 
-I needed something sweet but stern to break the spell, so I made Spellbreak for Mac: a small menu bar app that washes every screen in soft moving light for 20 seconds so I remember to drink my tea while it's hot, stretch my back, and feed the cat.
+So I made Spellbreak. It is a small Mac app that turns a chosen interval (20 seconds every 20 minutes by default) into a full-screen pause across every display. The screen goes quiet, changes colour, and hands control back when the clock finishes.
 
-A few small details I care about:
-- Hold the ring for 2-3 seconds to leave early, or turn on Lock mode so the break runs its full clock with no way to skip.
-- Automatically waits during calls (Zoom, Meet, Slack, Discord) without ever touching or recording audio.
-- Zero network access, no accounts, no streaks, no subscriptions. Sandboxed and notarized for macOS 13+ (Apple silicon & Intel).
+A few things I cared about getting right:
+- Leaving early takes a 2 to 3 second hold. Turn on Lock mode and the skip control disappears until the break is done.
+- Pausing takes a deliberate hold, caps at 3 per cycle, and resumes automatically after 30 minutes so a quick dodge never turns into days of disabled breaks.
+- It waits during calls, screen shares, full-screen apps, watched video, and mid-sentence typing, then gives a 15-second heads-up pill.
+- No account, no streaks, and zero network access in the direct build.
 
-It's live now at https://spellbreak.app (~US$20 / A$29 once), and you can test the break right in the browser on the home page.
+It is macOS 13 and later (Apple silicon and Intel), and it is A$19 once at https://spellbreak.app.
 
-If you give it a spin through a real afternoon of work, I'd love to hear how the timing and friction feel.
+If you give it a look, I would love to know if it makes sense on first open or if anything feels off.
 
-Cheers! -P
+Cheers,
+-P

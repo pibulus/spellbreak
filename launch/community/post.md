@@ -1,15 +1,18 @@
-# Spellbreak: full-screen aurora breaks for coding tunnels and hyperfocus (macOS)
+Spellbreak: a full-screen Mac break timer for time-blind workdays
 
-I lose track of time pretty badly. Coding, gaming, down a rabbit hole, and suddenly it's dark outside, my tea went cold three hours ago, and I haven't eaten.
+I lose track of time when coding or staring at a screen, and corner notifications stop registering after a couple of days. Any break app I can dismiss or pause indefinitely with one twitch click ends up turned off for a week.
 
-I needed something sweet but stern to break the spell, so I made **Spellbreak** for Mac: a small menu bar app that washes every connected display in moving light (Aurora, Ember, or Violet) when an interval comes round, so I actually look out the window, stretch my back, and feed the cat.
+I built Spellbreak in Melbourne to be calm but hard to ignore. Every 20 minutes (configurable from 15 minutes to 3 hours), it gives a 15-second heads-up pill, then covers every display for 20 seconds (configurable from 10 seconds to 3 minutes). The message lands on the screen with the pointer and the other displays dim to match.
 
-## How it works
-- **Default 20-20-20 cadence:** 20-second breaks every 20 minutes out of the box (configurable from 10s to 3m breaks, 15m to 3h intervals).
-- **Deliberate friction or full lock:** A 2-3 second hold on the ring leaves early if a build is on fire. Flip **Lock mode** on and the skip ring disappears completely until the clock runs out.
-- **Call-aware without permissions:** Checks whether an input device is active via Core Audio (just a boolean, zero audio captured) so a break never lands on top of a Zoom, Meet, or Slack call. Also waits briefly if keys are actively moving.
-- **No streaks, no shame:** Skip a break and nothing scolds or resets. No accounts, no analytics, zero network requests at all. Sandboxed and Apple-notarized for macOS 13+ (Apple silicon & Intel).
+A few details on how it behaves:
+- Leaving early takes a 2 to 3 second hold. Turning on Lock mode removes the skip control so the break runs its clock.
+- Pausing takes a deliberate hold (4 to 12 seconds, adding 3 seconds each repeat), caps at 3 pauses per cycle, and auto-resumes after 30 minutes with a sleeping moon icon so it never stays forgotten.
+- It waits during calls (mic active, Zoom, Discord, Slack, FaceTime, Meet), full-screen apps, screen shares, watched video, and mid-sentence typing. Stepping away from the Mac counts as a break.
+- Three colour palettes (Aurora shifts with the clock, Ember stays warm, Violet stays cool) plus Surprise, which picks from 12 fluorescent palettes each break. Short observational break messages can be switched off completely.
+- Direct build is sandboxed with zero network access, notarized by Apple, and runs on Apple silicon and Intel (macOS 13 and later).
 
-It's a one-time purchase (~US$13 / A$19) at **https://spellbreak.app**, and there's an interactive live break preview right on the page if anyone wants to feel the hold-to-skip ring in the browser first.
+Honest caveats: it is Mac only, it is not a Pomodoro or task planner, and the longest break is 3 minutes.
 
-Happy to answer anything about how the multi-display overlay or Core Audio call check works under the hood!
+It is A$19 once on https://spellbreak.app for the unlocked notarized DMG, with no subscription, no account, and no streaks.
+
+If anyone tries it, I would appreciate hearing whether the heads-up timing and pause friction feel right in a normal workday.

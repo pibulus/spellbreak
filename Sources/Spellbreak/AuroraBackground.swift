@@ -12,49 +12,179 @@ import SwiftUI
 /// The colour a break wears. Aurora's signature move is time-awareness — it
 /// dawns rose-gold, runs golden through the day, burns at sunset, and goes
 /// violet at night. Ember and Violet pin that spectrum to one end so a break
-/// can feel warm (or cool) at any hour, while Surprise rolls a fresh analogous
-/// jewel-tone harmony on every break.
+/// can feel warm (or cool) at any hour, while Surprise runs free with wild,
+/// fluorescent, unlikely multi-stop palettes rolled fresh on every break.
 enum AuroraPalette: Equatable {
+    struct RGBStop: Equatable {
+        let r: Double
+        let g: Double
+        let b: Double
+
+        var color: Color {
+            Color(red: r, green: g, blue: b)
+        }
+
+        /// Rotates hue gently while keeping fluorescent saturation and luminance lush.
+        func hueShifted(by delta: Double) -> RGBStop {
+            let cmax = max(r, g, b)
+            let cmin = min(r, g, b)
+            let diff = cmax - cmin
+            let v = cmax
+            let s = cmax == 0 ? 0 : diff / cmax
+            var h: Double = 0
+            if diff > 0.0001 {
+                if cmax == r {
+                    h = ((g - b) / diff).truncatingRemainder(dividingBy: 6) / 6
+                } else if cmax == g {
+                    h = (((b - r) / diff) + 2) / 6
+                } else {
+                    h = (((r - g) / diff) + 4) / 6
+                }
+            }
+            let wrappedH = AuroraPalette.wrapHue(h + delta)
+            let sector = wrappedH * 6
+            let i = Int(floor(sector)) % 6
+            let f = sector - floor(sector)
+            let p = v * (1 - s)
+            let q = v * (1 - f * s)
+            let t = v * (1 - (1 - f) * s)
+            switch i {
+            case 0: return RGBStop(r: v, g: t, b: p)
+            case 1: return RGBStop(r: q, g: v, b: p)
+            case 2: return RGBStop(r: p, g: v, b: t)
+            case 3: return RGBStop(r: p, g: q, b: v)
+            case 4: return RGBStop(r: t, g: p, b: v)
+            default: return RGBStop(r: v, g: p, b: q)
+            }
+        }
+    }
+
     case time
     case ember
     case violet
-    case harmonious(seedHue: Double, spread: Double)
+    case vivid([RGBStop])
 
-    /// Curated jewel-tone harmonic arcs (skipping muddy olive/chartreuse) so every
-    /// Surprise break rolls a distinct, lush 4-layer aurora across all displays.
-    static func rollHarmoniousDescriptor() -> String {
-        let families: [(hueRange: ClosedRange<Double>, spreadRange: ClosedRange<Double>)] = [
-            (0.90...0.98, -0.075 ... -0.055), // Rose-dusk → orchid → indigo
-            (0.49...0.56,  0.065 ...  0.085), // Sea-glass teal → sapphire → ultraviolet
-            (0.07...0.11, -0.045 ... -0.035), // Honey-apricot → sunset coral → wine-plum
-            (0.70...0.77,  0.080 ...  0.105), // Starlight periwinkle → orchid → warm rose
-            (0.43...0.48,  0.075 ...  0.095), // Northern borealis jade → cerulean → twilight
-            (0.95...1.02, -0.065 ... -0.050)  // Pomegranate → berry magenta → aubergine
+    /// Keeps recent Surprise rolls from repeating back-to-back.
+    private static var recentSurpriseIndices: [Int] = []
+
+    /// Twelve hand-tuned fluorescent, lush, unlikely 4-stop palettes that live
+    /// deliberately outside Aurora, Ember, and Violet's regular territory.
+    private static let surpriseFamilies: [[RGBStop]] = [
+        // 1. Acid Lime & Ultraviolet
+        [
+            RGBStop(r: 0.78, g: 1.00, b: 0.14),
+            RGBStop(r: 0.12, g: 1.00, b: 0.61),
+            RGBStop(r: 0.48, g: 0.17, b: 1.00),
+            RGBStop(r: 0.10, g: 0.05, b: 0.36)
+        ],
+        // 2. Laser Magenta & Electric Cyan
+        [
+            RGBStop(r: 1.00, g: 0.10, b: 0.61),
+            RGBStop(r: 0.00, g: 0.96, b: 0.88),
+            RGBStop(r: 0.15, g: 0.33, b: 1.00),
+            RGBStop(r: 0.05, g: 0.09, b: 0.33)
+        ],
+        // 3. Bioluminescent Lagoon
+        [
+            RGBStop(r: 0.18, g: 1.00, b: 0.80),
+            RGBStop(r: 0.00, g: 0.85, b: 1.00),
+            RGBStop(r: 0.72, g: 1.00, b: 0.18),
+            RGBStop(r: 0.02, g: 0.23, b: 0.29)
+        ],
+        // 4. Hyper-Tangerine & Electric Cobalt
+        [
+            RGBStop(r: 1.00, g: 0.38, b: 0.16),
+            RGBStop(r: 1.00, g: 0.18, b: 0.59),
+            RGBStop(r: 0.11, g: 0.32, b: 1.00),
+            RGBStop(r: 0.05, g: 0.09, b: 0.34)
+        ],
+        // 5. Chartreuse & Hot Hibiscus
+        [
+            RGBStop(r: 0.89, g: 1.00, b: 0.16),
+            RGBStop(r: 1.00, g: 0.09, b: 0.47),
+            RGBStop(r: 0.71, g: 0.14, b: 1.00),
+            RGBStop(r: 0.18, g: 0.04, b: 0.25)
+        ],
+        // 6. Fluoro Mint & Laser Bubblegum
+        [
+            RGBStop(r: 0.21, g: 1.00, b: 0.67),
+            RGBStop(r: 0.12, g: 0.78, b: 1.00),
+            RGBStop(r: 1.00, g: 0.28, b: 0.78),
+            RGBStop(r: 0.14, g: 0.08, b: 0.35)
+        ],
+        // 7. Electric Emerald & Mandarin
+        [
+            RGBStop(r: 0.00, g: 0.96, b: 0.50),
+            RGBStop(r: 0.63, g: 1.00, b: 0.12),
+            RGBStop(r: 1.00, g: 0.33, b: 0.11),
+            RGBStop(r: 0.03, g: 0.22, b: 0.17)
+        ],
+        // 8. Cobalt Light Room & Acid Lemon
+        [
+            RGBStop(r: 0.12, g: 0.28, b: 1.00),
+            RGBStop(r: 0.06, g: 0.90, b: 1.00),
+            RGBStop(r: 0.97, g: 1.00, b: 0.19),
+            RGBStop(r: 0.04, g: 0.07, b: 0.28)
+        ],
+        // 9. Neon Watermelon & Electric Jade
+        [
+            RGBStop(r: 1.00, g: 0.18, b: 0.41),
+            RGBStop(r: 1.00, g: 0.55, b: 0.20),
+            RGBStop(r: 0.06, g: 0.95, b: 0.65),
+            RGBStop(r: 0.03, g: 0.22, b: 0.22)
+        ],
+        // 10. Chrome Aqua & Laser Orchid
+        [
+            RGBStop(r: 0.18, g: 1.00, b: 0.94),
+            RGBStop(r: 0.79, g: 0.28, b: 1.00),
+            RGBStop(r: 1.00, g: 0.12, b: 0.61),
+            RGBStop(r: 0.11, g: 0.04, b: 0.29)
+        ],
+        // 11. Fluoro Marigold & Peacock Teal
+        [
+            RGBStop(r: 1.00, g: 0.85, b: 0.10),
+            RGBStop(r: 1.00, g: 0.25, b: 0.18),
+            RGBStop(r: 0.00, g: 0.87, b: 0.72),
+            RGBStop(r: 0.03, g: 0.20, b: 0.25)
+        ],
+        // 12. Psychedelic Lime & Fluoro Fuchsia
+        [
+            RGBStop(r: 0.66, g: 1.00, b: 0.08),
+            RGBStop(r: 0.00, g: 0.89, b: 0.78),
+            RGBStop(r: 1.00, g: 0.08, b: 0.74),
+            RGBStop(r: 0.14, g: 0.03, b: 0.23)
         ]
-        let pick = families.randomElement() ?? families[0]
-        let hue = Double.random(in: pick.hueRange)
-        let spread = Double.random(in: pick.spreadRange)
-        return String(format: "surprise:%.4f:%.4f", hue, spread)
-    }
+    ]
 
-    /// Maps a stored or rolled `visualTheme` string to a concrete palette.
-    static func from(theme: String) -> AuroraPalette {
-        if theme.hasPrefix("surprise:") {
-            let parts = theme.split(separator: ":")
-            if parts.count == 3,
-               let hue = Double(parts[1]),
-               let spread = Double(parts[2]),
-               hue.isFinite, spread.isFinite {
-                return .harmonious(seedHue: hue, spread: spread)
-            }
-        }
+    /// Resolves a stored `visualTheme` setting into one concrete palette for a break
+    /// (shared across primary display and every mirror window).
+    static func resolve(theme: String) -> AuroraPalette {
         switch theme {
         case "ember": return .ember
         case "violet": return .violet
-        case "random":
-            return from(theme: rollHarmoniousDescriptor())
+        case "random": return rollSurprise()
         default: return .time
         }
+    }
+
+    /// Rolls a vivid, non-repeating Surprise palette with subtle organic hue drift.
+    static func rollSurprise() -> AuroraPalette {
+        let allIndices = Array(surpriseFamilies.indices)
+        let freshPool = allIndices.filter { !recentSurpriseIndices.contains($0) }
+        let chosenIndex = (freshPool.isEmpty ? allIndices : freshPool).randomElement() ?? 0
+
+        recentSurpriseIndices.append(chosenIndex)
+        if recentSurpriseIndices.count > 5 {
+            recentSurpriseIndices.removeFirst(recentSurpriseIndices.count - 5)
+        }
+
+        let hueDrift = Double.random(in: -0.025...0.025)
+        return .vivid(surpriseFamilies[chosenIndex].map { $0.hueShifted(by: hueDrift) })
+    }
+
+    var isVivid: Bool {
+        if case .vivid = self { return true }
+        return false
     }
 
     private static func wrapHue(_ h: Double) -> Double {
@@ -70,8 +200,8 @@ enum AuroraPalette: Equatable {
             return Color(red: 0.48, green: 0.30, blue: 1.0)
         case .time:
             return Color(red: 0.98, green: 0.46, blue: 0.78)
-        case let .harmonious(seedHue, spread):
-            return Color(hue: Self.wrapHue(seedHue + spread * 0.5), saturation: 0.72, brightness: 0.98)
+        case let .vivid(stops):
+            return (stops.first ?? RGBStop(r: 1.0, g: 0.15, b: 0.62)).color
         }
     }
 
@@ -92,21 +222,11 @@ enum AuroraPalette: Equatable {
                 Color(red: 0.99, green: 0.96, blue: 0.92),
                 Color(red: 1.0, green: 0.6, blue: 0.4)
             ]
-        case let .harmonious(seedHue, spread):
-            return [
-                Color(hue: Self.wrapHue(seedHue), saturation: 0.45, brightness: 1.0),
-                Color(hue: Self.wrapHue(seedHue + spread), saturation: 0.78, brightness: 0.95)
-            ]
+        case let .vivid(stops):
+            let first = (stops.first ?? RGBStop(r: 1.0, g: 0.15, b: 0.62)).color
+            let second = (stops.count > 1 ? stops[1] : RGBStop(r: 0.0, g: 0.95, b: 0.88)).color
+            return [first, second]
         }
-    }
-
-    static func harmoniousColors(seedHue: Double, spread: Double) -> [Color] {
-        [
-            Color(hue: wrapHue(seedHue), saturation: 0.78, brightness: 0.98),
-            Color(hue: wrapHue(seedHue + spread), saturation: 0.84, brightness: 0.92),
-            Color(hue: wrapHue(seedHue + spread * 2.0), saturation: 0.78, brightness: 0.78),
-            Color(hue: wrapHue(seedHue + spread * 2.7), saturation: 0.82, brightness: 0.46)
-        ]
     }
 }
 
@@ -176,8 +296,8 @@ struct AuroraBackground: View {
         case .ember: return emberColors
         case .violet: return violetColors
         case .time: return timeColors
-        case let .harmonious(seedHue, spread):
-            return AuroraPalette.harmoniousColors(seedHue: seedHue, spread: spread)
+        case let .vivid(stops):
+            return stops.map(\.color)
         }
     }
 

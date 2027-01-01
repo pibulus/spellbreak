@@ -1,13 +1,13 @@
 # Privacy Policy for Spellbreak
 
-*Last updated: November 19, 2026*
+*Last updated: January 1, 2027*
 
 ## Data Collection
 
 Spellbreak collects zero data.
 
 - No analytics, tracking, telemetry, or crash reporting
-- No network requests (the app carries no network entitlement)
+- No network requests of its own (the app carries no network entitlement; Mac App Store builds use Apple's StoreKit framework for trials and unlocks)
 - No accounts or cloud storage
 - No camera access
 - No audio recording or microphone capture
@@ -16,7 +16,7 @@ Spellbreak collects zero data.
 
 When **Pause while busy** is enabled, Spellbreak reads local macOS system state so a break waits out calls, presentations, drags, and active typing:
 
-- **Microphone running state**: queries Core Audio (`kAudioDevicePropertyDeviceIsRunningSomewhere`) on the default input device. Core Audio returns a boolean flag only; audio is never captured, read, or requested, and macOS never prompts for microphone permission.
+- **Microphone running state**: queries Core Audio (`kAudioDevicePropertyDeviceIsRunningSomewhere`) on dedicated physical microphone inputs (skipping virtual loopback drivers and full-duplex audio interfaces). Core Audio returns a boolean flag only; audio is never captured, read, or requested, and macOS never prompts for microphone permission.
 - **Fullscreen windows**: reads window bounds reported by macOS to detect full-screen spaces or borderless windows, without reading window titles or screen contents.
 - **Display-sleep assertions**: queries IOKit (`IOPMCopyAssertionsByProcess` and `IOPMCopyAssertionsStatus`) to detect active video playback or screen sharing.
 - **Input timing**: queries Quartz (`CGEventSource.secondsSinceLastEventType`) for elapsed seconds since the last keystroke and current mouse-button state. Only the elapsed-seconds counter and boolean button flag are read; keystrokes and screen contents are never inspected.
@@ -31,7 +31,7 @@ Settings stay in standard macOS `UserDefaults` inside the app container and neve
 
 - Timing preferences (`breakIntervalMin`, `breakDurationSec`, `lockMode`, `deferDuringFullscreen`)
 - Visual, audio, and message preferences (`visualTheme`, `showBreakMessage`, `musicEnabled`, `soundEffectsEnabled`)
-- Session continuity keys (`hasLaunchedBefore`, `timerWasRunning`, `lastBreakTimestamp`)
+- Session continuity keys (`hasLaunchedBefore`, `timerWasRunning`, `lastBreakTimestamp`, `pausedUntilTimestamp`, `pausedRemainingSec`, `consecutivePauseCount`, `lastPauseTimestamp`)
 - Recently displayed break lines (`recentBreakMessages`) so lines do not repeat immediately
 
 ## System Permissions
@@ -45,7 +45,7 @@ Spellbreak requires no macOS privacy permissions. **Launch at Login** uses `SMAp
 
 ## Website
 
-The Spellbreak app makes zero network connections. Separately, the website at `spellbreak.app` counts aggregate page views on self-hosted hardware without cookies, ad trackers, or personal profiles.
+The Spellbreak app operates locally with no developer servers or analytics; Mac App Store builds communicate only with Apple via StoreKit for trial and unlock verification. Separately, the website at `spellbreak.app` counts aggregate page views on self-hosted hardware without cookies, ad trackers, or personal profiles.
 
 ## Contact
 

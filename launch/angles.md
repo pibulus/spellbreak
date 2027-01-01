@@ -1,32 +1,31 @@
-## Maker story
+## Plain description
 
-Hook: I lose track of time. Coding, gaming, down a rabbit hole, and suddenly it's dark and I haven't eaten. I needed something sweet but stern to break the spell, so I built Spellbreak for Mac.
-Use when: Sharing with people who know the coding-tunnel / hyperfocus feeling firsthand.
-Why it lands: Honest first-person origin ("feed the cat, drink tea while it's hot") with zero productivity preaching.
-Social lead: I lose whole afternoons to coding tunnels and hyperfocus, so I built Spellbreak for Mac: a quiet 20-second wash of moving aurora light across every screen so I remember to stretch, look out the window, and feed the cat.
-Email subject: A small app: Spellbreak
+Hook: Spellbreak is a Mac app that turns a chosen interval into a full-screen pause across every display. Default breaks leave with a 2 to 3 second hold, or Lock mode removes the skip control until the clock finishes.
+Use when: When a directory, Product Hunt tagline, or submission form needs a direct description of what the app does.
+Why it lands: States the mechanism, the platform, and the price in two plain sentences without fluff.
+Social lead: Spellbreak is a Mac break timer that covers every display for 10 seconds to 3 minutes. Hold 2 to 3 seconds to leave early, or turn on Lock mode so the break runs its clock. A$19 once on spellbreak.app.
+Email subject: Spellbreak for Mac
 
-## Sweet or stern (friction vs Lock mode)
+## Problem note
 
-Hook: Sweet when a nudge works, stern when Lock mode is on. Hold the ring for 2-3 seconds to leave a break early, or flip Lock mode on and let the clock finish.
-Use when: Explaining why Spellbreak works after notification banners stop registering.
-Why it lands: Names the exact mechanic clearly without overclaiming that default breaks are unskippable.
-Social lead: Sweet when a nudge works, stern when Lock mode is on. Spellbreak turns a chosen interval into a full-screen pause across every Mac display.
-Email subject: Breaking the coding tunnel on Mac
+Hook: Corner banners lose to deep focus within days, and a break timer that can be dismissed or paused indefinitely with one twitch click stops working. Spellbreak covers every display, caps pauses at 3 per cycle, and resumes on its own after 30 minutes.
+Use when: When posting in developer, ADHD, or Mac communities where people already know the frustration of time-blind workdays.
+Why it lands: Focuses on the exact failure modes of ordinary break reminders instead of generic wellness advice.
+Social lead: Most break reminders fail the same way: one twitch click dismisses them, or pause gets left on for three days. Spellbreak covers every display and auto-resumes after 30 minutes if paused.
+Email subject: Why I built a break timer that is hard to ignore
 
-## Concrete details
+## Feature note
 
-Hook: Full-screen Aurora, Ember, and Violet breaks across every display, call-aware via Core Audio, zero network access, notarized for macOS 13+.
-Use when: Directories, changelogs, or developer communities (`r/macapps`, HN) that want technical clarity immediately.
-Why it lands: Specific facts instead of slogans.
-Social lead:
-- 20-second breaks every 20 minutes by default (10s to 3m breaks, 15m to 3h intervals).
-- 2-3 second hold to leave early, or Lock mode with no skip ring.
-- Waits automatically during calls and active typing.
-- Zero network access: sandboxed, Developer ID signed, and notarized.
+Hook: Spellbreak waits during calls, screen shares, full-screen apps, watched video, and mid-sentence typing, then shows a 15-second heads-up pill before dimming every display. Pausing takes a deliberate hold and auto-resumes after 30 minutes.
+Use when: When someone asks how it avoids interrupting meetings or what makes it different from a basic timer.
+Why it lands: Answers the obvious practical objections with concrete behavior.
+Social lead: Details in Spellbreak: waits for calls, screen shares, and mid-sentence typing; 15s heads-up pill; 20s every 20m default; 3-pause cap with 30-minute auto-resume; sandboxed DMG with zero network access.
+Email subject: How Spellbreak handles calls, pauses, and Lock mode
 
-## Honest ask
+## Feedback ask
 
-Hook: Curious how the 20-second default and the 2-3 second hold feel across a real afternoon of work.
-Use when: Closing a community post or personal email to friends.
-Why it lands: Invites real impressions on the core feel of the app.
+Hook: I built Spellbreak for my own time-blind coding days on a Mac and would love honest notes on whether the 15-second heads-up, hold-to-pause friction, and Lock mode feel right in daily use.
+Use when: When sharing in indie maker forums, Discords, or sending a note to friends testing the build.
+Why it lands: Invites specific, grounded critique rather than asking for praise or upvotes.
+Social lead: Looking for honest feedback on Spellbreak, a Mac break timer I made in Melbourne. Curious whether the default 20s/20m rhythm and 30-minute pause auto-resume feel useful or get in the way.
+Email subject: Quick feedback on Spellbreak

@@ -1,23 +1,16 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>A small app: Spellbreak</title>
-</head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #292521; background: #fbf6ee; padding: 24px; line-height: 1.6;">
-  <div style="max-width: 560px; margin: 0 auto;">
-    <p>Hey,</p>
-    <p>I lose track of time pretty badly. Coding, gaming, down a rabbit hole, and suddenly it's dark outside and I haven't eaten.</p>
-    <p>I needed something sweet but stern to break the spell, so I made <strong>Spellbreak</strong> for Mac: a small menu bar app that washes every screen in soft moving light for 20 seconds so I remember to drink my tea while it's hot, stretch my back, and feed the cat.</p>
-    <p>A few small details I care about:</p>
-    <ul>
-      <li>Hold the ring for 2-3 seconds to leave early, or turn on <strong>Lock mode</strong> so the break runs its full clock with no way to skip.</li>
-      <li>Automatically waits during calls (Zoom, Meet, Slack, Discord) without ever touching or recording audio.</li>
-      <li>Zero network access, no accounts, no streaks, no subscriptions. Sandboxed and notarized for macOS 13+ (Apple silicon &amp; Intel).</li>
-    </ul>
-    <p>It's live now at <a href="https://spellbreak.app" style="color: #713d8f; font-weight: 600;">spellbreak.app</a> (~US$20 / A$29 once), with a live break preview right on the page.</p>
-    <p>If you give it a spin through a real afternoon of work, I'd love to hear how the timing and friction feel.</p>
-    <p>Cheers! -P</p>
-  </div>
-</body>
+  <body style="font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; background:#fbf1e4; color:#1e1714; padding:32px 16px; margin:0;">
+    <div style="max-width:580px; margin:0 auto; background:#fffef7; border-radius:22px; padding:32px; border:3px solid #1e1714; box-shadow:6px 6px 0px #1e1714; color:#1e1714; line-height:1.6;">
+      <p style="display:inline-block; margin:0 0 14px 0; background:#fde68a; border:2px solid #1e1714; border-radius:999px; padding:4px 14px; font-family:'JetBrains Mono', monospace; font-size:12px; font-weight:800; color:#1e1714;">Made a small Mac break timer: Spellbreak</p>
+      <h1 style="margin:0 0 16px 0; font-family:'Space Grotesk', sans-serif; font-size:28px; font-weight:800; color:#1e1714; letter-spacing:-0.02em;">Spellbreak</h1>
+      <p>Hey,</p>
+<p>I lose track of time when I am deep in code or staring at a screen, and by the time I look up it is dark and I have not moved. Corner notifications stop working on me within days, and any break app I can dismiss or pause forever with one click ends up disabled.</p>
+<p>So I made Spellbreak. It is a small Mac app that turns a chosen interval (20 seconds every 20 minutes by default) into a full-screen pause across every display. The screen goes quiet, changes colour, and hands control back when the clock finishes.</p>
+<p>A few things I cared about getting right:<br />- Leaving early takes a 2 to 3 second hold. Turn on Lock mode and the skip control disappears until the break is done.<br />- Pausing takes a deliberate hold, caps at 3 per cycle, and resumes automatically after 30 minutes so a quick dodge never turns into days of disabled breaks.<br />- It waits during calls, screen shares, full-screen apps, watched video, and mid-sentence typing, then gives a 15-second heads-up pill.<br />- No account, no streaks, and zero network access in the direct build.</p>
+<p>It is macOS 13 and later (Apple silicon and Intel), and it is A$19 once at https://spellbreak.app.</p>
+<p>If you give it a look, I would love to know if it makes sense on first open or if anything feels off.</p>
+<p>Cheers,<br />-P</p>
+    </div>
+  </body>
 </html>

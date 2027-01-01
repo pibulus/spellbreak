@@ -1,1 +1,1 @@
-A small app: Spellbreak
+Made a small Mac break timer: Spellbreak

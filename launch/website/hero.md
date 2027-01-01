@@ -1,11 +1,11 @@
-# Break the screen trance.
+# A full-screen Mac break timer for time-blind workdays
 
-A Mac menu bar timer that washes every display in moving aurora light when an interval comes round. Hold the ring for 2 to 3 seconds to leave early, or turn on Lock mode so the break runs its full clock.
+Built for ADHD hyperfocus, long coding tunnels, and eyes that need the 20-20-20 rule. Every display goes quiet and shifts colour for 10 seconds to 3 minutes, then hands the screen back.
 
-CTA: Buy on spellbreak.app (A$19 once)
+CTA: Buy on spellbreak.app, A$19 once
 
 ## Proof Bullets
-- 20-second breaks every 20 minutes by default, or Lock mode with no skip ring.
-- Pause while busy holds breaks during calls, full-screen apps, and active typing.
-- One purchase. No subscription, no account, no streak to keep.
-- Zero network access: sandboxed, Developer ID signed, and notarized for macOS 13+.
+- Hold 2 to 3 seconds to leave early, or turn on Lock mode so the break runs its clock.
+- Pausing takes a deliberate hold, caps at 3 per cycle, and auto-resumes after 30 minutes.
+- Waits for calls, screen shares, full-screen apps, watched video, and mid-sentence typing.
+- One purchase, no account, and zero network access in the notarized Mac build.

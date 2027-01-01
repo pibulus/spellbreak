@@ -10,6 +10,19 @@ import SwiftUI
 import ServiceManagement
 import AppKit
 
+// MARK: - Suppress System Rectangular Focus Ring
+/// Controls that render their own warm custom focus ring opt out of macOS's
+/// default accent-colored rectangular box while keeping full keyboard & VoiceOver focus.
+private struct NoDefaultFocusRing: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 14.0, *) {
+            content.focusEffectDisabled()
+        } else {
+            content
+        }
+    }
+}
+
 // MARK: - Frosted Card Background
 private struct FrostedCard: ViewModifier {
     var cornerRadius: CGFloat = 24
@@ -74,6 +87,7 @@ struct PreferencesView: View {
     @State private var launchAtLoginStatus: SMAppService.Status = SMAppService.mainApp.status
     @State private var launchAtLoginError: String?
     @FocusState private var restoreFocused: Bool
+    @FocusState private var focusedAboutLink: String?
     @EnvironmentObject var soundManager: SoundManager
     @EnvironmentObject var store: Store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -424,6 +438,7 @@ struct PreferencesView: View {
                     .stroke(Color.spellCoral.opacity(restoreFocused ? 0.85 : 0), lineWidth: 1.5)
             )
             .focused($restoreFocused)
+            .modifier(NoDefaultFocusRing())
             .onHover { setHover("restore-purchase", $0) }
             .accessibilityHint("Restores a previous Spellbreak unlock from the App Store")
             .disabled(store.isWorking)
@@ -651,11 +666,11 @@ struct PreferencesView: View {
 
                     ThemeChip(
                         title: "Surprise",
-                        subtitle: "Harmonious colours rolled each break",
+                        subtitle: "Wild fluorescent palettes rolled each break",
                         colors: [
-                            Color(red: 0.94, green: 0.31, blue: 0.61),
-                            Color(red: 0.28, green: 0.76, blue: 0.84),
-                            Color(red: 0.56, green: 0.34, blue: 0.98)
+                            Color(red: 1.00, green: 0.12, blue: 0.62),
+                            Color(red: 0.00, green: 0.94, blue: 0.86),
+                            Color(red: 0.72, green: 1.00, blue: 0.16)
                         ],
                         isSelected: visualTheme == "random",
                         isHovered: hoveredElement == "theme-random"
@@ -722,134 +737,189 @@ struct PreferencesView: View {
 
     private var aboutCardsStack: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    Image(systemName: "moon.stars.fill")
-                        .font(.system(size: 26, weight: .medium))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [Color.spellPink, Color.spellCoral],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 10) {
+                    Text("A soft cut in the screen trance.")
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .foregroundColor(.spellCream.opacity(0.95))
+
+                    Spacer(minLength: 8)
+
+                    Text("v\(appVersion)")
+                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.spellPeach)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(
+                            Capsule()
+                                .fill(Color.spellPink.opacity(0.14))
+                                .overlay(
+                                    Capsule()
+                                        .stroke(Color.spellPink.opacity(0.28), lineWidth: 1)
+                                )
                         )
-                        .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Spellbreak")
-                            .font(.system(size: 21, weight: .bold, design: .rounded))
-                            .foregroundColor(.spellCream.opacity(0.95))
-
-                        Text("Version \(appVersion)")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.spellCream.opacity(0.60))
-                    }
-
-                    Spacer()
                 }
-                .padding(.bottom, 2)
 
-                Text("Every break brings a quiet line of its own.")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.spellCream.opacity(0.92))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .lineSpacing(3)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Dawn lands warm, 2am gets knowing, a full moon shows off a little. Every break brings a quiet line of its own, and notices softly when skips pile up.")
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundColor(.spellCream.opacity(0.80))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .lineSpacing(3.5)
 
-                Text("It knows the hour, and it knows the moon. Dawn comes in soft, 2am gets knowing, a full moon shows off a little. Skip a few and it notices, gently.")
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundColor(.spellCream.opacity(0.78))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .lineSpacing(3)
+                    Text("No streaks, no red badges, nothing to feed. Everything stays on this Mac.")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.spellCream.opacity(0.90))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .lineSpacing(3.5)
+                }
 
-                Text("Twenty minutes on, twenty seconds off. Or make it a tea timer, a stretch bell, a nudge to look out the window at something far away.")
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundColor(.spellCream.opacity(0.78))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .lineSpacing(3)
+                Divider()
+                    .overlay(Color.spellCream.opacity(0.08))
 
-                Text("No streaks, no red badges, and nothing to feed. Everything stays on this Mac.")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.spellCream.opacity(0.88))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .lineSpacing(3)
+                HStack(spacing: 14) {
+                    aboutSpecBadge(icon: "lock.shield", label: "Local-first")
+                    #if APP_STORE
+                    aboutSpecBadge(icon: "eye.slash", label: "No tracking")
+                    #else
+                    aboutSpecBadge(icon: "wifi.slash", label: "Zero network")
+                    #endif
+                    aboutSpecBadge(icon: "display.2", label: "Every display")
+                }
             }
-            .padding(18)
+            .padding(20)
             .frostedCard()
             .padding(.top, 4)
             .padding(.horizontal, UI.sidePadding)
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(spacing: 0) {
                 #if !APP_STORE
-                aboutLink(title: "Website", icon: "globe", url: "https://spellbreak.app")
+                aboutLink(title: "Website", detail: "spellbreak.app", icon: "globe", url: "https://spellbreak.app")
+                rowDivider
                 #endif
-                aboutLink(title: "Privacy Policy", icon: "hand.raised", url: "https://spellbreak.app/privacy")
-                aboutLink(title: "Support", icon: "envelope", url: "mailto:pibulus@gmail.com?subject=Spellbreak%20Support")
+                aboutLink(title: "Privacy Policy", detail: "Zero tracking", icon: "hand.raised", url: "https://spellbreak.app/privacy")
+                rowDivider
+                aboutLink(title: "Support", detail: "Email", icon: "envelope", url: "mailto:pibulus@gmail.com?subject=Spellbreak%20Support")
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 16)
-            .frostedCard()
+            .padding(.vertical, 6)
+            .padding(.horizontal, 14)
+            .frostedCard(cornerRadius: 20)
             .padding(.horizontal, UI.sidePadding)
         }
     }
 
+    private func aboutSpecBadge(icon: String, label: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.spellCoral.opacity(0.85))
+                .accessibilityHidden(true)
+            Text(label)
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundColor(.spellCream.opacity(0.68))
+        }
+    }
+
     private var aboutSignature: some View {
-        VStack(spacing: 5) {
+        let isPabloHovered = hoveredElement == "about-pablo"
+        let isPabloFocused = focusedAboutLink == "about-pablo"
+        let pabloLabel = (
+            Text("made by pablo")
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .foregroundColor(.spellCream.opacity(isPabloHovered || isPabloFocused ? 0.98 : 0.80))
+            + Text(".")
+                .font(.system(size: 15, weight: .heavy, design: .rounded))
+                .foregroundColor(.spellPink)
+        )
+
+        return VStack(spacing: 5) {
             Text("( - ω - ) zzz")
                 .font(.system(size: 13, weight: .medium, design: .monospaced))
-                .foregroundColor(.spellCream.opacity(0.58))
+                .foregroundColor(.spellCream.opacity(0.56))
+                .accessibilityHidden(true)
 
-            (
-                Text("made by pablo")
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .foregroundColor(.spellCream.opacity(0.80))
-                + Text(".")
-                    .font(.system(size: 15, weight: .heavy, design: .rounded))
-                    .foregroundColor(.spellPink)
-            )
+            #if !APP_STORE
+            if let url = URL(string: "https://madebypablo.app") {
+                Link(destination: url) {
+                    pabloLabel
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule()
+                                .fill(isPabloHovered || isPabloFocused ? Color.spellPink.opacity(0.14) : Color.clear)
+                        )
+                        .overlay(
+                            Capsule()
+                                .stroke(Color.spellCoral.opacity(isPabloFocused ? 0.85 : 0), lineWidth: 1.5)
+                        )
+                        .animation(.easeOut(duration: 0.14), value: isPabloHovered)
+                }
+                .buttonStyle(.plain)
+                .focused($focusedAboutLink, equals: "about-pablo")
+                .modifier(NoDefaultFocusRing())
+                .onHover { hovering in
+                    setHover("about-pablo", hovering)
+                }
+                .accessibilityLabel("Made by Pablo")
+                .accessibilityHint("Opens madebypablo.app")
+            }
+            #else
+            pabloLabel
+                .accessibilityLabel("Made by Pablo.")
+            #endif
         }
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Made by Pablo.")
     }
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.2"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.3"
     }
 
     @ViewBuilder
-    private func aboutLink(title: String, icon: String, url: String) -> some View {
+    private func aboutLink(title: String, detail: String, icon: String, url: String) -> some View {
         let linkKey = "about-\(title)"
         let isHovered = hoveredElement == linkKey
+        let isFocused = focusedAboutLink == linkKey
         if let destination = URL(string: url) {
             Link(destination: destination) {
                 HStack(spacing: 10) {
                     Image(systemName: icon)
                         .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundColor(.spellCoral.opacity(isHovered ? 1.0 : 0.9))
+                        .foregroundColor(.spellCoral.opacity(isHovered || isFocused ? 1.0 : 0.88))
                         .frame(width: 18)
                         .accessibilityHidden(true)
 
                     Text(title)
                         .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundColor(.spellCream.opacity(isHovered ? 0.96 : 0.85))
+                        .foregroundColor(.spellCream.opacity(isHovered || isFocused ? 0.98 : 0.86))
 
                     Spacer()
 
+                    Text(detail)
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundColor(.spellCream.opacity(isHovered || isFocused ? 0.68 : 0.42))
+
                     Image(systemName: "arrow.up.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.spellCream.opacity(isHovered ? 0.68 : 0.42))
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundColor(.spellCream.opacity(isHovered || isFocused ? 0.78 : 0.42))
                         .accessibilityHidden(true)
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, 9)
                 .padding(.horizontal, 8)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(isHovered ? Color.spellCream.opacity(0.07) : Color.clear)
+                        .fill(isHovered || isFocused ? Color.spellCream.opacity(0.06) : Color.clear)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.spellCoral.opacity(isFocused ? 0.85 : 0), lineWidth: 1.5)
                 )
                 .animation(.easeOut(duration: 0.12), value: isHovered)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .focused($focusedAboutLink, equals: linkKey)
+            .modifier(NoDefaultFocusRing())
             .onHover { hovering in
                 setHover(linkKey, hovering)
             }
@@ -1022,6 +1092,7 @@ struct ToggleRow: View {
         }
         .buttonStyle(.plain)
         .focused($isFocused)
+        .modifier(NoDefaultFocusRing())
         .onHover { isHovered = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
@@ -1108,6 +1179,7 @@ struct GradientSlider: View {
         .frame(height: 24)
         .focusable(true)
         .focused($isFocused)
+        .modifier(NoDefaultFocusRing())
         .onMoveCommand { direction in
             switch direction {
             case .left, .down:

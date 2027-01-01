@@ -1,0 +1,156 @@
+{
+  "app": {
+    "name": "Spellbreak",
+    "url": "https://spellbreak.app",
+    "hook": "Spellbreak is a desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule. Lock mode takes the skip ring away. The break runs its clock.",
+    "one_liner": "Turn a chosen interval into a full-screen pause across every display. Hold briefly to leave — or lock it and the break cannot be skipped.",
+    "audience": "time-blind workdays, ADHD hyperfocus, and long coding tunnels on a Mac",
+    "problem": "time disappears in a tunnel, corner banners lose to deep focus within days, and a break you can dismiss or pause forever with one twitch click never happens",
+    "promise": "The screen goes quiet and changes colour for the length of the break, then hands the screen back. No account, no streak to protect, nothing leaving the Mac."
+  },
+  "readiness": {
+    "summary": "19 pass, 4 warn, 0 fix",
+    "fix": [],
+    "warn": [
+      {
+        "status": "warn",
+        "label": "Install screenshots",
+        "detail": "Manifest screenshots are missing or thin.",
+        "next": "Add narrow and wide screenshots for richer install surfaces."
+      },
+      {
+        "status": "warn",
+        "label": "Service worker",
+        "detail": "No service worker found in root, public/static, or src.",
+        "next": "Add a small app-shell service worker for PWA resilience when appropriate."
+      },
+      {
+        "status": "warn",
+        "label": "Robots file",
+        "detail": "robots.txt is missing.",
+        "next": "Add robots.txt with sitemap reference for simple indexing hygiene."
+      },
+      {
+        "status": "warn",
+        "label": "Sitemap",
+        "detail": "sitemap.xml is missing.",
+        "next": "Add a sitemap with canonical app URL."
+      }
+    ]
+  },
+  "assets": {
+    "og": "assets/og-card.png",
+    "square": "assets/social-square.png",
+    "story": "assets/ig-story.png",
+    "comparison": "assets/comparison-card.png"
+  },
+  "unit_economics": {
+    "pricingAnchor": "About the price of a lunch, once, for something used every twenty minutes of every working day.",
+    "grossPriceUsd": 19,
+    "localPriceDisplay": "A$19",
+    "incumbentRangeDisplay": "$120–$420/yr",
+    "netRevenueUsd": 18.34,
+    "breakEvenCacUsd": 18.34,
+    "target3xRoasCacUsd": 6.33,
+    "cpcTiers": [
+      {
+        "label": "Broad search ads",
+        "cvrPercent": 2,
+        "breakEvenCpcUsd": 0.37,
+        "target3xMaxCpcUsd": 0.13,
+        "verdict": "Skip broad paid ads ($2.50–$6.00+ clicks bid up by $120–$420/yr monthly plans)"
+      },
+      {
+        "label": "Specific alternative searches",
+        "cvrPercent": 5,
+        "breakEvenCpcUsd": 0.92,
+        "target3xMaxCpcUsd": 0.32,
+        "verdict": "Great for organic comparison pages and honest FAQ answers"
+      },
+      {
+        "label": "Community threads & word of mouth",
+        "cvrPercent": 8,
+        "breakEvenCpcUsd": 1.47,
+        "target3xMaxCpcUsd": 0.51,
+        "verdict": "Best channel for a one-time indie app: real replies, demos, and sharing"
+      }
+    ],
+    "competitors": [],
+    "highIntentKeywords": [
+      "stop disappearing into a coding tunnel",
+      "take breaks without a nagging wellness app",
+      "an app that cannot be swiped away or accidentally left paused forever"
+    ],
+    "lowIntentKeywords": [
+      "free break reminder mac",
+      "what is break reminder mac",
+      "free online break reminder mac",
+      "how to make break reminder mac"
+    ],
+    "forceMultiplierPersonas": [
+      "Everyday makers & regulars (time-blind workdays, ADHD hyperfocus, and long coding tunnels on a Mac) who already feel the itch and tell friends when something clicks",
+      "Indie tool collectors who prefer buying once over stacking another $15-$20/mo subscription",
+      "People in niche subreddits, Discords, and small newsletters asking for a calmer alternative"
+    ]
+  },
+  "metadata": {
+    "title": "Spellbreak | Turn a chosen interval into a full-screen pause across...",
+    "description": "Spellbreak is a desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule. Lock mode takes the skip...",
+    "ogTitle": "Spellbreak - Turn a chosen interval into a full-screen pause across every display",
+    "ogDescription": "Spellbreak is a desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule. Lock mode takes the skip ring away. The break runs..."
+  },
+  "posts": {
+    "short_caption": "I made Spellbreak, a desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule.",
+    "x_thread": "1/ I made Spellbreak, a desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule.\n\n2/ Time disappears in a tunnel, corner banners lose to deep focus within days, and a break you can dismiss or pause forever with one twitch click never happens. Spellbreak is a desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule. Lock mode takes the skip ring away. The break runs its clock.\n\n3/ What it does:\n- Lock mode takes the skip ring away. The break runs its clock.\n- Pausing is bounded and deliberate — hold to pause, auto-resumes after 30 minutes, capped at 3 per cycle so a quick dodge never turns into days of disabled breaks.\n- One purchase. No subscription, no account, no streak to keep.\n\n4/ Buy on spellbreak.app — A$19 once",
+    "instagram_feed": "I made Spellbreak, a desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule.\n\n- Lock mode takes the skip ring away. The break runs its clock.\n- Pausing is bounded and deliberate — hold to pause, auto-resumes after 30 minutes, capped at 3 per cycle so a quick dodge never turns into days of disabled breaks.\n\nLink in bio / story.\n\n#spellbreak #breakremindermac #adhdbreakremindermac #202020ruleapp",
+    "instagram_story": {
+      "frame_1": "Turn a chosen interval into a full-screen pause across every display",
+      "frame_2": "Spellbreak is a desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule. Lock mode takes the skip ring away. The break runs its clock.",
+      "link_sticker": "try Spellbreak"
+    },
+    "facebook": "I made Spellbreak, a desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule.\n\n- Lock mode takes the skip ring away. The break runs its clock.\n- Pausing is bounded and deliberate — hold to pause, auto-resumes after 30 minutes, capped at 3 per cycle so a quick dodge never turns into days of disabled breaks.\n\nhttps://spellbreak.app",
+    "reddit": {
+      "title": "I made Spellbreak, a small desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule",
+      "body": "I made Spellbreak because time disappears in a tunnel, corner banners lose to deep focus within days, and a break you can dismiss or pause forever with one twitch click never happens.\n\nWhat works right now:\n- Lock mode takes the skip ring away. The break runs its clock.\n- Pausing is bounded and deliberate — hold to pause, auto-resumes after 30 minutes, capped at 3 per cycle so a quick dodge never turns into days of disabled breaks.\n- One purchase. No subscription, no account, no streak to keep.\n\nI would be interested in feedback after one real batch: whether the controls made sense before reading anything.\n\nhttps://spellbreak.app"
+    },
+    "hacker_news": {
+      "title": "Show HN: Spellbreak - Turn a chosen interval into a full-screen pause across every display",
+      "body": "Spellbreak is a desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule. Lock mode takes the skip ring away. The break runs its clock.\n\nThe current version includes:\n- Lock mode takes the skip ring away. The break runs its clock.\n- Pausing is bounded and deliberate — hold to pause, auto-resumes after 30 minutes, capped at 3 per cycle so a quick dodge never turns into days of disabled breaks.\n- One purchase. No subscription, no account, no streak to keep.\n\nhttps://spellbreak.app"
+    },
+    "product_hunt": {
+      "name": "Spellbreak",
+      "tagline": "Turn a chosen interval into a full-screen pause across every display",
+      "description": "Spellbreak is a desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule. Lock mode takes the skip ring away. The break runs its clock. Time disappears in a tunnel, corner banners lose to deep focus within days, and a break you can dismiss or pause forever with one twitch click never happens. Pausing is bounded and deliberate — hold to pause, auto-resumes after 30 minutes, capped at 3 per cycle so a quick dodge never turns into days of disabled breaks. One purchase. No subscription, no account, no streak to keep.",
+      "first_comment": "I made Spellbreak because time disappears in a tunnel, corner banners lose to deep focus within days, and a break you can dismiss or pause forever with one twitch click never happens.\n\nThe current version includes:\n- Lock mode takes the skip ring away. The break runs its clock.\n- Pausing is bounded and deliberate — hold to pause, auto-resumes after 30 minutes, capped at 3 per cycle so a quick dodge never turns into days of disabled breaks.\n- One purchase. No subscription, no account, no streak to keep.\n\nI would be interested in feedback after one real batch: whether the controls made sense before reading anything."
+    },
+    "forum": {
+      "title": "I made Spellbreak, a small desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule",
+      "body": "I made Spellbreak because time disappears in a tunnel, corner banners lose to deep focus within days, and a break you can dismiss or pause forever with one twitch click never happens.\n\nWhat works right now:\n- Lock mode takes the skip ring away. The break runs its clock.\n- Pausing is bounded and deliberate — hold to pause, auto-resumes after 30 minutes, capped at 3 per cycle so a quick dodge never turns into days of disabled breaks.\n- One purchase. No subscription, no account, no streak to keep.\n\nI would be interested in feedback after one real batch: whether the controls made sense before reading anything.\n\nhttps://spellbreak.app"
+    },
+    "directory": {
+      "name": "Spellbreak",
+      "short_description": "Turn a chosen interval into a full-screen pause across every display",
+      "long_description": "Spellbreak is a desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule. Lock mode takes the skip ring away. The break runs its clock. Time disappears in a tunnel, corner banners lose to deep focus within days, and a break you can dismiss or pause forever with one twitch click never happens. Pausing is bounded and deliberate — hold to pause, auto-resumes after 30 minutes, capped at 3 per cycle so a quick dodge never turns into days of disabled breaks. One purchase. No subscription, no account, no streak to keep.",
+      "keywords": [
+        "break reminder mac",
+        "adhd break reminder mac",
+        "20-20-20 rule app",
+        "unskippable break timer"
+      ]
+    }
+  },
+  "email": {
+    "subject": "A small app: Spellbreak",
+    "text": "Hey,\n\nI made Spellbreak because time disappears in a tunnel, corner banners lose to deep focus within days, and a break you can dismiss or pause forever with one twitch click never happens.\n\nIt is a desktop app for people who disappear into work — hyperfocus, coding tunnels, eyes that need the 20-20-20 rule.\n\nWhat it does:\n\n- Lock mode takes the skip ring away. The break runs its clock.\n- Pausing is bounded and deliberate — hold to pause, auto-resumes after 30 minutes, capped at 3 per cycle so a quick dodge never turns into days of disabled breaks.\n- One purchase. No subscription, no account, no streak to keep.\n- The direct app has no network access at all — sandboxed, sealed, notarized.\n\nIt's small, focused, and ready to try.\n\nCurious if Spellbreak made sense on first open, or if anything you expected wasn't there.\n\nBuy on spellbreak.app — A$19 once\n\nCheers! -P",
+    "html_asset": "email.html"
+  },
+  "leads": [],
+  "announce": null,
+  "manual_20_percent": [
+    "Pick one post and make the first sentence sound like you wrote it today.",
+    "Add one specific reason for each person/place before sending.",
+    "Preview the live URL in iMessage/Slack/X before posting.",
+    "Keep existing app metadata if it is stronger than generated metadata.",
+    "Use only the channels that feel native for this app; delete the rest."
+  ]
+}

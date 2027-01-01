@@ -3,26 +3,26 @@
   "slug": "spellbreak",
   "appType": "desktop app",
   "audience": "time-blind workdays, ADHD hyperfocus, and long coding tunnels on a Mac",
-  "problem": "time disappears in a tunnel, corner banners lose to deep focus within days, and a break you can dismiss with a reflex never happens",
+  "problem": "time disappears in a tunnel, corner banners lose to deep focus within days, and a break you can dismiss or pause forever with one twitch click never happens",
   "promise": "The screen goes quiet and changes colour for the length of the break, then hands the screen back. No account, no streak to protect, nothing leaving the Mac.",
   "differentiators": [
     "Lock mode takes the skip ring away. The break runs its clock.",
+    "Pausing is bounded and deliberate — hold to pause, auto-resumes after 30 minutes, capped at 3 per cycle so a quick dodge never turns into days of disabled breaks.",
     "One purchase. No subscription, no account, no streak to keep.",
-    "The app has no network access at all — sandboxed, sealed, notarized.",
-    "Apple silicon and Intel, macOS 13 and later."
+    "The direct app has no network access at all — sandboxed, sealed, notarized."
   ],
   "proofPoints": [
     "Lock mode takes the skip ring away. The break runs its clock.",
+    "Pausing is bounded and deliberate — hold to pause, auto-resumes after 30 minutes, capped at 3 per cycle so a quick dodge never turns into days of disabled breaks.",
     "One purchase. No subscription, no account, no streak to keep.",
-    "The app has no network access at all — sandboxed, sealed, notarized.",
-    "Apple silicon and Intel, macOS 13 and later."
+    "The direct app has no network access at all — sandboxed, sealed, notarized."
   ],
   "objections": [
     "Mac only, macOS 13 and later",
     "Not a Pomodoro planner — no sessions to plan, no task list",
     "The longest break is 3 minutes, so it is a pause rather than a walk"
   ],
-  "callToAction": "Buy on spellbreak.app — A$29 once",
+  "callToAction": "Buy on spellbreak.app — A$19 once",
   "primaryLink": "https://spellbreak.app",
   "hashtags": [
     "#spellbreak",
@@ -30,5 +30,5 @@
     "#adhdbreakremindermac",
     "#202020ruleapp"
   ],
-  "notes": "MONETISATION, because the fleet is not uniform and copying the wrong shape is the fastest way to sound fake. Spellbreak is a ONE-TIME APP SALE: the buyer pays A$29 and owns the notarized DMG, unlocked, forever. It is NOT a supporter pass, NOT a yearly membership, NOT a free tier with an upsell. ZipList and TalkType in the same fleet sell $29/year supporter passes and their copy reads like a membership; Hexbloop sells its app once, like Spellbreak. Never import pass language (tiers, membership, supporter, unlock more lists) into this kit. The Mac App Store lane (free + 7-day trial + US$9.99) is PARKED and must not appear in any copy: today there is one price and one way to buy.\nVOICE SAMPLES — simple, no complaining. This is who I am, this is what it is, this is why I made it. Never open by dismissing other apps (\"I tried banners and they didn't work\" is out — say the thing, not the contrast). From the live About: \"I lose track of time. Coding, playing games, watching videos — before I know it it is dark, I am hungry, and I have not eaten.\" / \"I needed something sweet but stern, so I made Spellbreak.\" / \"It has got me drinking tea while it is still hot, stretching, rubbing the cat.\" Short sentences, plain words, no lyricism, no smugness.\nOne maker, Melbourne. The voice observes and never instructs — no \"you\", no questions, no imperatives beyond a control's own label. Lock mode is the only thing that may be called unskippable; the default break is left with a brief hold, on purpose. Never quote a hold longer than 3 seconds or a break longer than 3 minutes."
+  "notes": "MONETISATION, because the fleet is not uniform and copying the wrong shape is the fastest way to sound fake. Spellbreak is a ONE-TIME APP SALE: the buyer pays A$19 and owns the notarized DMG, unlocked, forever. It is NOT a supporter pass, NOT a yearly membership, NOT a free tier with an upsell. ZipList and TalkType in the same fleet sell yearly supporter passes and their copy reads like a membership; Hexbloop sells its app once, like Spellbreak. Never import pass language (tiers, membership, supporter, unlock more lists) into this kit. The Mac App Store lane (free + 7-day trial + US$9.99) is NOT live yet and must not be advertised as live in any copy: today there is one price (A$19 once) and one way to buy (spellbreak.app).\nVOICE SAMPLES — the signature shape, and it is the same on every about page: here is what I am like, here is what I made, here is what it does, here is what it costs. First person, plain words, no dot points in the prose, no list of specs nobody cares about. \"I lose track of time. Coding, gaming, watching videos — then it is dark, I am hungry, and I have not eaten.\" / \"I needed something sweet but stern to break me from my spell, so I made Spellbreak.\" / \"It is only $19. Handmade with love in Melbourne.\" Never mention other apps.\nOne maker, Melbourne. The voice observes and never instructs — no \"you\", no questions, no imperatives beyond a control's own label. Lock mode is the only thing that may be called unskippable; the default break is left with a brief 2–3 second hold, and manual pause is a deliberate hold that auto-resumes after 30 minutes. Never quote a skip hold longer than 3 seconds or a break longer than 3 minutes."
 }

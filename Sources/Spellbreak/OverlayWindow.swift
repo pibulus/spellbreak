@@ -20,6 +20,7 @@ struct OverlayWindow: View {
     @EnvironmentObject var soundManager: SoundManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     @State private var opacity: Double = 0
     @State private var messageOpacity: Double = 0
@@ -47,12 +48,12 @@ struct OverlayWindow: View {
     @AppStorage("breakDurationSec") private var breakDuration: Double = 20
     @AppStorage("musicEnabled") private var musicEnabled: Bool = false
     @AppStorage("showBreakMessage") private var showBreakMessage: Bool = true
-    /// The palette THIS break is wearing. Rolled once per break by AppState and
+    /// The palette THIS break is wearing. Resolved once per break by AppState and
     /// handed in at init so every display's mirror wears the exact same one.
-    @State private var resolvedTheme: String
+    let palette: AuroraPalette
 
-    init(theme: String) {
-        _resolvedTheme = State(initialValue: theme)
+    init(palette: AuroraPalette) {
+        self.palette = palette
     }
 
     // Calculate required hold duration from break length, clamped 2-15s (2-3s in practice).
@@ -65,13 +66,20 @@ struct OverlayWindow: View {
         SpellbreakLimits.clampDuration(breakDuration)
     }
 
-    static func rollTheme(_ stored: String) -> String {
-        guard stored == "random" else { return stored }
-        return AuroraPalette.rollHarmoniousDescriptor()
+    private var themeGlowColor: Color {
+        palette.glowColor
     }
 
-    private var themeGlowColor: Color {
-        AuroraPalette.from(theme: resolvedTheme).glowColor
+    /// Extra warm-ink grounding over high-luminance fluorescent Surprise crests
+    /// (and under macOS Increase Contrast) so cream break typography stays crisp.
+    private var scrimBaseOpacity: Double {
+        let base = palette.isVivid ? 0.34 : 0.18
+        return colorSchemeContrast == .increased ? max(base + 0.10, 0.44) : base
+    }
+
+    private var controlScrimOpacity: Double {
+        let base = palette.isVivid ? 0.58 : 0.34
+        return colorSchemeContrast == .increased ? max(base + 0.14, 0.72) : base
     }
 
     /// True when ambient sound is actively enabled and playing (stays truthful if
@@ -95,16 +103,16 @@ struct OverlayWindow: View {
             }
 
             // Single-pass blurred aurora (outer .blur removed; folded into AuroraBackground).
-            AuroraBackground(palette: AuroraPalette.from(theme: resolvedTheme))
+            AuroraBackground(palette: palette)
                 .opacity(reduceTransparency ? 0.88 : 0.95)
 
             // Warm ink tint for legibility + subtle Escape feedback
             Rectangle()
-                .fill(Color.spellInk.opacity(0.18 + (reduceMotion ? 0 : escapePulse * 0.12)))
+                .fill(Color.spellInk.opacity(scrimBaseOpacity + (reduceMotion ? 0 : escapePulse * 0.12)))
                 .ignoresSafeArea()
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.8), value: escapePulse)
 
-            AmbientParticles(palette: AuroraPalette.from(theme: resolvedTheme))
+            AmbientParticles(palette: palette)
                 .opacity(0.7)
 
             // Centered message
@@ -180,19 +188,19 @@ struct OverlayWindow: View {
 
     private var skipRingControl: some View {
         ZStack {
-            // Subtle warm-ink scrim so the ring stays legible over bright dawn/day gold waves
+            // Warm-ink backing so the skip ring stays WCAG-legible over bright fluorescent crests
             Circle()
-                .fill(Color.spellInk.opacity(0.28))
+                .fill(Color.spellInk.opacity(controlScrimOpacity))
                 .frame(width: 64, height: 64)
 
             Circle()
-                .stroke(Color.spellCream.opacity(isHoveringRing ? 0.36 : 0.22), lineWidth: 3)
+                .stroke(Color.spellCream.opacity(isHoveringRing ? 0.48 : 0.30), lineWidth: 3)
                 .frame(width: 64, height: 64)
 
             Circle()
                 .trim(from: 0, to: holdProgress)
                 .stroke(
-                    Color.spellCream.opacity(0.88),
+                    Color.spellCream.opacity(0.92),
                     style: StrokeStyle(lineWidth: 4, lineCap: .round)
                 )
                 .frame(width: 64, height: 64)
@@ -203,11 +211,11 @@ struct OverlayWindow: View {
                 Text("\(Int(holdProgress * 100))")
                     .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundColor(.spellCream.opacity(0.95))
+                    .foregroundColor(.spellCream.opacity(0.98))
             } else {
                 Text("skip")
                     .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .foregroundColor(.spellCream.opacity(isHoveringRing ? 0.85 : 0.62))
+                    .foregroundColor(.spellCream.opacity(isHoveringRing ? 0.94 : 0.80))
                     .animation(.easeInOut(duration: 0.2), value: isHoveringRing)
             }
         }
@@ -251,11 +259,11 @@ struct OverlayWindow: View {
         } label: {
             Image(systemName: isAmbientAudible ? "speaker.wave.2.fill" : "speaker.slash.fill")
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(Color.spellCream.opacity(isHoveringMute ? 0.88 : 0.60))
+                .foregroundStyle(Color.spellCream.opacity(isHoveringMute ? 0.94 : 0.78))
                 .frame(width: 44, height: 44)
                 .background(
                     Circle()
-                        .fill(Color.spellInk.opacity(isHoveringMute ? 0.34 : 0.22))
+                        .fill(Color.spellInk.opacity(isHoveringMute ? min(controlScrimOpacity + 0.12, 0.78) : controlScrimOpacity))
                 )
                 .contentShape(Circle())
         }
@@ -273,15 +281,15 @@ struct OverlayWindow: View {
         Text(formatTimeShort(timeRemaining))
             .font(.system(size: 24, weight: .medium, design: .rounded))
             .monospacedDigit()
-            .foregroundStyle(Color.spellCream.opacity(0.68))
-            .shadow(color: Color.spellInk.opacity(0.45), radius: 4, x: 0, y: 1)
+            .foregroundStyle(Color.spellCream.opacity(0.86))
+            .shadow(color: Color.spellInk.opacity(0.55), radius: 4, x: 0, y: 1)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(
                 Capsule()
-                    .fill(Color.spellInk.opacity(0.20))
+                    .fill(Color.spellInk.opacity(controlScrimOpacity))
             )
-            .opacity(messageOpacity * 0.92)
+            .opacity(messageOpacity * 0.94)
             .accessibilityLabel("\(TimeInterval(timeRemaining).spokenDuration) remaining")
     }
 
@@ -293,7 +301,8 @@ struct OverlayWindow: View {
             breakMessage = SpellTextGenerator.generateMessage(
                 breakCount: context.breakCount,
                 skippedCount: context.skippedCount,
-                lastBreakInterval: context.lastBreakInterval
+                lastBreakInterval: context.lastBreakInterval,
+                pausedCount: context.pausedCount
             )
         } else {
             breakMessage = ""
@@ -608,7 +617,7 @@ struct OverlayWindow: View {
 struct OverlayMirror: View {
     static let fadeOut = Notification.Name("SpellbreakOverlayMirrorFadeOut")
 
-    let theme: String
+    let palette: AuroraPalette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var opacity: Double = 0
@@ -627,13 +636,13 @@ struct OverlayMirror: View {
             }
 
             AuroraBackground(
-                palette: AuroraPalette.from(theme: theme),
+                palette: palette,
                 frameInterval: 1.0 / 15.0
             )
             .opacity(reduceTransparency ? 0.88 : 0.95)
 
             Rectangle()
-                .fill(Color.spellInk.opacity(0.18))
+                .fill(Color.spellInk.opacity(palette.isVivid ? 0.24 : 0.18))
                 .ignoresSafeArea()
         }
         .opacity(opacity)

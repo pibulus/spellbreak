@@ -33,6 +33,62 @@ enum SpellbreakLimits {
     }
 }
 
+// MARK: - Pause Policy (Cognitive Ergonomics)
+/// Pausing is always bounded and deliberate: every pause auto-resumes, costs a
+/// proportional hold that escalates as dodges pile up, and caps per break cycle
+/// so Spellbreak can never sit silently disabled for hours.
+enum PausePolicy {
+    static let pauseDurationSec: TimeInterval = 30 * 60
+    static let maxConsecutivePauses: Int = 3
+    static let escalationStepSec: TimeInterval = 3
+    /// Minimum runway granted on resume so a break paused at 0:04 lands with a
+    /// calm countdown pill instead of a jump-scare.
+    static let minimumResumeRunwaySec: TimeInterval = 15
+    /// Sleep duration long enough to count as a genuine rest away from the screen
+    /// and reset consecutive pause friction.
+    static let sleepResetThresholdSec: TimeInterval = 15 * 60
+
+    static func canPause(consecutivePauses: Int, lockMode: Bool, inCountdown: Bool) -> Bool {
+        guard !(lockMode && inCountdown) else { return false }
+        return max(0, consecutivePauses) < maxConsecutivePauses
+    }
+
+    /// Hold duration scales with both the configured break length (4s for 10–20s
+    /// breaks up to 12s for 3m breaks) and consecutive pauses taken without
+    /// completing a break (+3s each).
+    static func requiredHoldDuration(breakDurationSec: Double, consecutivePauses: Int) -> TimeInterval {
+        let clampedBreak = SpellbreakLimits.clampDuration(breakDurationSec)
+        let base = min(max((3.0 + clampedBreak / 20.0).rounded(), 4.0), 12.0)
+        let prior = min(max(0, consecutivePauses), maxConsecutivePauses)
+        return base + Double(prior) * escalationStepSec
+    }
+
+    /// Clamps a persisted auto-resume deadline so corrupt UserDefaults can never
+    /// strand Spellbreak paused beyond one pause window.
+    static func clampedResumeDate(storedTimestamp: Double, now: Date = Date()) -> Date? {
+        guard storedTimestamp.isFinite, storedTimestamp > 0 else { return nil }
+        let raw = Date(timeIntervalSince1970: storedTimestamp)
+        let maxDate = now.addingTimeInterval(pauseDurationSec)
+        return min(raw, maxDate)
+    }
+
+    /// Remaining break countdown when resuming from a pause: counts active screen
+    /// time spent paused against the remaining interval (so working through a 30m
+    /// pause doesn't stretch a 45m cycle to 75m), while always granting at least
+    /// the 15s heads-up runway when a break is now due.
+    static func resumedBreakRemaining(
+        pausedRemaining: TimeInterval,
+        elapsedWhilePaused: TimeInterval = 0,
+        breakInterval: TimeInterval
+    ) -> TimeInterval {
+        let safeInterval = max(minimumResumeRunwaySec, breakInterval.isFinite ? breakInterval : SpellbreakLimits.defaultIntervalMin * 60)
+        guard pausedRemaining.isFinite, pausedRemaining >= 0 else { return safeInterval }
+        let safeElapsed = elapsedWhilePaused.isFinite ? max(0, elapsedWhilePaused) : 0
+        let adjusted = pausedRemaining - safeElapsed
+        return min(max(adjusted, minimumResumeRunwaySec), safeInterval)
+    }
+}
+
 // MARK: - Palette
 extension Color {
     /// Spellbreak's signature gradient colors
@@ -133,24 +189,84 @@ enum ScreenBusy {
     /// Processes whose whole job is keeping the Mac awake while working — never treat
     /// them as an active film or screen share, or scheduled breaks would stop all day.
     private static let sleepBlockerProcesses: Set<String> = [
-        "caffeinate", "amphetamine", "keepingyouawake", "lungomare", "jiggler", "spellbreak"
+        "caffeinate", "caffeine", "amphetamine", "keepingyouawake", "lungo",
+        "owly", "theine", "nosleep", "insomniax", "wimoweh", "jiggler", "spellbreak"
     ]
 
-    /// Processes (or assertion substrings) that indicate screen recording or screen sharing.
+    /// Processes (or assertion substrings) that indicate active screen recording,
+    /// screen sharing, live calls (even when muted), or live presentations.
     private static let captureProcessMarkers: [String] = [
         "quicktime", "obs", "loom", "screencapture", "replay", "cleanshot",
-        "screenflow", "kap", "descript", "zoom", "teams", "webex", "webrtc"
+        "screenflow", "screen studio", "screenstudio", "snagit", "camtasia",
+        "kap", "descript", "zoom", "cpthost", "teams", "webex", "webrtc",
+        "discord", "slack", "facetime", "avconferenced", "whatsapp", "signal",
+        "gather", "keynote", "powerpoint"
     ]
 
     private static let captureReasonMarkers: [String] = [
         "screen capture", "screen recording", "screen share", "screenshare",
-        "screencapture", "screen broadcast", "recording", "webrtc"
+        "screencapture", "screen broadcast", "recording", "webrtc",
+        "videoconference", "video call"
     ]
 
+    /// Virtual or loopback audio routers (e.g. BlackHole, eqMac, Aggregate Devices)
+    /// often stay running whenever music plays — never mistake them for a live mic.
+    private static let virtualAudioNameMarkers: [String] = [
+        "blackhole", "soundflower", "loopback", "vb-cable", "vbcable",
+        "background music", "eqmac", "obs virtual", "ndi audio",
+        "existential audio", "rogue amoeba", "soundsource", "sonarworks"
+    ]
+
+    /// Pure evaluator for a single display-sleep power assertion, shared with tests.
+    static func isBusyAssertion(
+        processName: String,
+        reason: String,
+        handsOffInput: Bool
+    ) -> Bool {
+        let proc = processName.lowercased()
+        if sleepBlockerProcesses.contains(proc) { return false }
+
+        let lowerReason = reason.lowercased()
+        let isCaptureOrCall = captureProcessMarkers.contains { proc.contains($0) }
+            || captureReasonMarkers.contains { lowerReason.contains($0) }
+
+        return isCaptureOrCall || handsOffInput
+    }
+
+    /// Pure evaluator for CoreAudio input devices: returns true only for dedicated
+    /// physical audio inputs (e.g. Built-in Mic, iPhone Continuity Mic, AirPods HFP
+    /// input, standalone USB mics). Skips virtual/loopback routers (BlackHole, eqMac,
+    /// Aggregate Devices) AND full-duplex hardware interfaces (outputStreamCount > 0,
+    /// e.g. Scarlett 2i2 USB) because CoreAudio's `DeviceIsRunningSomewhere` is
+    /// device-wide and fires on plain music playback through a duplex interface.
+    static func shouldInspectAudioInputDevice(
+        inputStreamCount: Int,
+        outputStreamCount: Int,
+        transportType: UInt32,
+        name: String
+    ) -> Bool {
+        guard inputStreamCount > 0, outputStreamCount == 0 else { return false }
+        return !isVirtualOrLoopbackAudioDevice(transportType: transportType, name: name)
+    }
+
+    /// Pure evaluator for CoreAudio input devices: returns true for virtual/loopback
+    /// routers that must be ignored by microphone detection.
+    static func isVirtualOrLoopbackAudioDevice(
+        transportType: UInt32,
+        name: String
+    ) -> Bool {
+        if transportType == kAudioDeviceTransportTypeVirtual
+            || transportType == kAudioDeviceTransportTypeAggregate {
+            return true
+        }
+        let lowerName = name.lowercased()
+        return virtualAudioNameMarkers.contains { lowerName.contains($0) }
+    }
+
     /// Inspects per-process display-sleep assertions (`IOPMCopyAssertionsByProcess`) so
-    /// screen recordings / shares always hold breaks, and windowed video playback holds
-    /// breaks when the user is watching (hands off mouse + keyboard for 15s+) without
-    /// getting tricked by `caffeinate` or mouse-driven browsing next to a muted video.
+    /// screen recordings / shares / calls always hold breaks, and windowed video playback
+    /// holds breaks when the user is watching (hands off mouse + keyboard for 15s+)
+    /// without getting tricked by stay-awake tools or active browsing next to a video.
     static func isScreenRecordingOrWatchedVideoActive() -> Bool {
         var rawAssertions: Unmanaged<CFDictionary>?
         guard IOPMCopyAssertionsByProcess(&rawAssertions) == kIOReturnSuccess,
@@ -168,17 +284,9 @@ enum ScreenBusy {
                     continue
                 }
 
-                let proc = ((entry["Process Name"] as? String) ?? "").lowercased()
-                if sleepBlockerProcesses.contains(proc) { continue }
-
-                let reason = ((entry["AssertName"] as? String) ?? "").lowercased()
-                let isCapture = captureProcessMarkers.contains { proc.contains($0) }
-                    || captureReasonMarkers.contains { reason.contains($0) }
-
-                if isCapture {
-                    return true
-                }
-                if handsOffInput {
+                let proc = (entry["Process Name"] as? String) ?? ""
+                let reason = (entry["AssertName"] as? String) ?? ""
+                if isBusyAssertion(processName: proc, reason: reason, handsOffInput: handsOffInput) {
                     return true
                 }
             }
@@ -305,45 +413,108 @@ enum ScreenBusy {
         return false
     }
 
-    /// Checks if the default audio input device (mic) is actively capturing audio for any app
-    /// (e.g. Zoom, Google Meet in browser, Microsoft Teams, FaceTime, Slack huddle, Discord).
+    /// Checks if any dedicated physical microphone input device (built-in mic,
+    /// AirPods input, Continuity mic, standalone USB mic) is actively capturing audio,
+    /// while skipping virtual/loopback routers (BlackHole, eqMac, Aggregate) and
+    /// full-duplex audio interfaces (where DeviceIsRunningSomewhere fires on playback).
     static func isMicrophoneInUse() -> Bool {
-        var defaultInputDeviceID = AudioObjectID(kAudioObjectUnknown)
-        var propertyAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultInputDevice,
+        var devicesAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain
         )
-        var propertySize = UInt32(MemoryLayout<AudioObjectID>.size)
-
-        let status = AudioObjectGetPropertyData(
+        var dataSize: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(
             AudioObjectID(kAudioObjectSystemObject),
-            &propertyAddress,
+            &devicesAddress,
             0,
             nil,
-            &propertySize,
-            &defaultInputDeviceID
-        )
-        guard status == noErr, defaultInputDeviceID != kAudioObjectUnknown else {
+            &dataSize
+        ) == noErr, dataSize > 0 else {
             return false
         }
 
-        var isRunning: UInt32 = 0
-        propertyAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        propertySize = UInt32(MemoryLayout<UInt32>.size)
-
-        let isRunningStatus = AudioObjectGetPropertyData(
-            defaultInputDeviceID,
-            &propertyAddress,
+        let count = Int(dataSize) / MemoryLayout<AudioObjectID>.size
+        var deviceIDs = [AudioObjectID](repeating: AudioObjectID(kAudioObjectUnknown), count: count)
+        guard AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &devicesAddress,
             0,
             nil,
-            &propertySize,
-            &isRunning
-        )
-        return isRunningStatus == noErr && isRunning != 0
+            &dataSize,
+            &deviceIDs
+        ) == noErr else {
+            return false
+        }
+
+        for deviceID in deviceIDs where deviceID != AudioObjectID(kAudioObjectUnknown) {
+            var inputStreamsAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyStreams,
+                mScope: kAudioDevicePropertyScopeInput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            var inputStreamSize: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(deviceID, &inputStreamsAddr, 0, nil, &inputStreamSize) == noErr,
+                  inputStreamSize > 0 else {
+                continue
+            }
+
+            var outputStreamsAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyStreams,
+                mScope: kAudioDevicePropertyScopeOutput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            var outputStreamSize: UInt32 = 0
+            _ = AudioObjectGetPropertyDataSize(deviceID, &outputStreamsAddr, 0, nil, &outputStreamSize)
+
+            var transportType: UInt32 = kAudioDeviceTransportTypeUnknown
+            var transportSize = UInt32(MemoryLayout<UInt32>.size)
+            var transportAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyTransportType,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            _ = AudioObjectGetPropertyData(deviceID, &transportAddr, 0, nil, &transportSize, &transportType)
+
+            var nameRef: Unmanaged<CFString>?
+            var nameSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            var nameAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioObjectPropertyName,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            let name: String
+            if AudioObjectGetPropertyData(deviceID, &nameAddr, 0, nil, &nameSize, &nameRef) == noErr,
+               let cfName = nameRef?.takeRetainedValue() as String? {
+                name = cfName
+            } else {
+                name = ""
+            }
+
+            let inCount = Int(inputStreamSize) / MemoryLayout<AudioStreamID>.size
+            let outCount = Int(outputStreamSize) / MemoryLayout<AudioStreamID>.size
+            guard shouldInspectAudioInputDevice(
+                inputStreamCount: inCount,
+                outputStreamCount: outCount,
+                transportType: transportType,
+                name: name
+            ) else {
+                continue
+            }
+
+            var isRunning: UInt32 = 0
+            var runningSize = UInt32(MemoryLayout<UInt32>.size)
+            var runningAddr = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            if AudioObjectGetPropertyData(deviceID, &runningAddr, 0, nil, &runningSize, &isRunning) == noErr,
+               isRunning != 0 {
+                return true
+            }
+        }
+
+        return false
     }
 }

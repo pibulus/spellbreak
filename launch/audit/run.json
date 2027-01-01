@@ -1,0 +1,42 @@
+{
+  "generated_at": "2027-01-01T11:14:07.075Z",
+  "generation_mode": "deterministic",
+  "sources": {
+    "repo": "/Users/pabloalvarado/Projects/active/mac/spellbreak",
+    "url": "https://spellbreak.app",
+    "hints": "/Users/pabloalvarado/Projects/active/apps/launch-arsenal/briefs/spellbreak.yaml",
+    "screenshots": [
+      "/Users/pabloalvarado/Projects/active/mac/spellbreak/launch/audit/captures/capture-mobile.png",
+      "/Users/pabloalvarado/Projects/active/mac/spellbreak/launch/audit/captures/capture-wide.png"
+    ],
+    "notes": [],
+    "reference": {
+      "enabled": true,
+      "dir": "/Users/pabloalvarado/Documents/reference",
+      "sources": [
+        "/Users/pabloalvarado/Documents/reference/BRAND-voice-copy.md",
+        "/Users/pabloalvarado/Documents/reference/LAUNCH-marketing-playbook.md",
+        "/Users/pabloalvarado/Documents/reference/CORE-manifesto.md",
+        "/Users/pabloalvarado/Documents/reference/CORE-portfolio.md",
+        "/Users/pabloalvarado/Documents/reference/BRAND-design-reference.md"
+      ]
+    }
+  },
+  "positioning": {
+    "audience": "time-blind workdays, ADHD hyperfocus, and long coding tunnels on a Mac",
+    "problem": "time disappears in a tunnel, corner banners lose to deep focus within days, and a break you can dismiss or pause forever with one twitch click never happens",
+    "promise": "The screen goes quiet and changes colour for the length of the break, then hands the screen back. No account, no streak to protect, nothing leaving the Mac.",
+    "one_liner": "Turn a chosen interval into a full-screen pause across every display. Hold briefly to leave — or lock it and the break cannot be skipped."
+  },
+  "keywords": {
+    "seeds": [
+      "break reminder mac",
+      "adhd break reminder mac",
+      "20-20-20 rule app",
+      "unskippable break timer"
+    ],
+    "suggested": []
+  },
+  "web_research": null,
+  "announce": null
+}

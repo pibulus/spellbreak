@@ -1,7 +1,7 @@
-1/ I lose track of time. Coding, gaming, down a rabbit hole, and suddenly it's dark and I haven't eaten. I needed something sweet but stern to break the spell, so I built Spellbreak for Mac.
+1/ I built Spellbreak, a Mac break timer for time-blind workdays and long coding tunnels. Every 20 minutes it dims every display for 20 seconds, then hands the screen back.
 
-2/ Every 20 minutes (or whatever cadence fits), every display melts into moving aurora light for 20 seconds. It's got me drinking tea while it's still hot, looking out the window, and remembering to feed the cat.
+2/ Corner banners lose to hyperfocus in days, and one-click pause turns into a week of disabled breaks. In Spellbreak, leaving early takes a 2 to 3 second hold, or Lock mode removes the skip control completely. Pausing takes a deliberate hold, caps at 3 per cycle, and auto-resumes after 30 minutes.
 
-3/ A 2-3 second hold on the ring leaves early when a build is on fire. Flip Lock mode on and the ring disappears completely until the clock runs out. It waits automatically during calls, and has zero network access.
+3/ It waits during calls, screen shares, full-screen apps, watched video, and mid-sentence typing, then shows a 15-second heads-up pill. Sandboxed notarized DMG, zero network access, no account, macOS 13+ (Apple silicon and Intel).
 
-4/ One-time purchase on https://spellbreak.app (~US$20 / A$29), notarized for macOS 13+ on Apple silicon and Intel.
+4/ A$19 once at https://spellbreak.app. Handmade in Melbourne. Hope it is useful.

@@ -1,9 +1,9 @@
-1. I lose whole afternoons to coding tunnels and hyperfocus, so I built Spellbreak for Mac: a quiet 20-second wash of moving aurora light across every screen so I remember to stretch, look out the window, and feed the cat. https://spellbreak.app
+1. Spellbreak is a Mac break timer that covers every display for 10 seconds to 3 minutes, then hands the screen back. A$19 once on spellbreak.app.
 
-2. Sweet when a nudge works, stern when Lock mode is on. Spellbreak turns a chosen interval into a full-screen pause across every Mac display. Hold 2-3 seconds to leave early, or lock the ring away completely. https://spellbreak.app
+2. Made a small Mac app for time-blind workdays. It waits for calls and mid-sentence typing, gives a 15-second heads-up, and dims every display for 20 seconds every 20 minutes.
 
-3. Everyone knows the 20-20-20 rule and nobody keeps it with a corner banner. Spellbreak dims every display into moving light for 20 seconds every 20 minutes, waits during calls, and stays 100% offline on the Mac. https://spellbreak.app
+3. Lock mode in Spellbreak removes the skip ring so the break runs its clock. Manual pausing takes a hold and auto-resumes after 30 minutes so it never stays forgotten.
 
-4. Shipped Spellbreak for Mac: full-screen aurora breaks for hyperfocus and long coding stretches. Pauses automatically on calls, zero network access, one-time purchase. https://spellbreak.app
+4. Spellbreak runs locally on macOS 13 and later with zero network access, no account, and no streaks. Three palettes plus a 12-palette Surprise roll each break.
 
-5. Built for days where twenty minutes turns into four hours and suddenly it's dark outside. Spellbreak holds the screen in soft moving light for a moment, then hands the Mac right back. https://spellbreak.app
+5. Built Spellbreak in Melbourne because corner notifications vanish the moment hyperfocus kicks in. Notarized DMG, A$19 once, Apple silicon and Intel.

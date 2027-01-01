@@ -1,7 +1,7 @@
 {
   "summary": {
-    "pass": 21,
-    "warn": 2,
+    "pass": 19,
+    "warn": 4,
     "fail": 0
   },
   "checks": [
@@ -38,7 +38,7 @@
     {
       "status": "pass",
       "label": "Open Graph image",
-      "detail": "OG image is referenced: https://spellbreak.app/og-card.png?v=2."
+      "detail": "OG image is referenced: https://spellbreak.app/og-card.png?v=3."
     },
     {
       "status": "pass",
@@ -63,7 +63,7 @@
     {
       "status": "pass",
       "label": "Web manifest",
-      "detail": "Manifest is present and parseable at static/site.webmanifest."
+      "detail": "Manifest is present and parseable at https://spellbreak.app/site.webmanifest."
     },
     {
       "status": "pass",
@@ -88,14 +88,16 @@
       "next": "Add a small app-shell service worker for PWA resilience when appropriate."
     },
     {
-      "status": "pass",
+      "status": "warn",
       "label": "Robots file",
-      "detail": "robots.txt exists at static/robots.txt."
+      "detail": "robots.txt is missing.",
+      "next": "Add robots.txt with sitemap reference for simple indexing hygiene."
     },
     {
-      "status": "pass",
+      "status": "warn",
       "label": "Sitemap",
-      "detail": "sitemap.xml exists at static/sitemap.xml."
+      "detail": "sitemap.xml is missing.",
+      "next": "Add a sitemap with canonical app URL."
     },
     {
       "status": "pass",
@@ -110,7 +112,7 @@
     {
       "status": "pass",
       "label": "Share image asset",
-      "detail": "html share image: https://spellbreak.app/og-card.png?v=2 is 1200x630."
+      "detail": "html share image: https://spellbreak.app/og-card.png?v=3 is 1200x630."
     },
     {
       "status": "pass",

@@ -1,4 +1,4 @@
-# Fresh project Arsenal
+# Spellbreak Arsenal
 Generated with: deterministic
 Web research: not run
 Announce: not run

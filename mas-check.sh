@@ -203,10 +203,10 @@ else
     fail "StoreKit IAP identifiers missing from MAS binary (-DAPP_STORE not active)"
 fi
 
-if ! grep -Eq "madebypablo\.app|github\.com/pibulus/spellbreak" "$BIN_STRINGS"; then
-    pass "External purchase and direct-DMG GitHub URLs excluded from MAS binary"
+if ! grep -Eq "madebypablo\.app|github\.com/pibulus/spellbreak|https://spellbreak\.app(\"|$|[^/])" "$BIN_STRINGS"; then
+    pass "External purchase, bare homepage, and direct-DMG GitHub URLs excluded from MAS binary"
 else
-    fail "MAS binary still contains external purchase or GitHub release URLs (Guideline 3.1.1)"
+    fail "MAS binary still contains external purchase, bare homepage, or GitHub release URLs (Guideline 3.1.1)"
 fi
 
 # 9. Installer .pkg signature & payload byte-match
